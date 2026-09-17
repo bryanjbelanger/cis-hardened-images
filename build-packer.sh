@@ -11,7 +11,7 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
-TARGET="${1:?usage: build-packer.sh <target> [fusion|virtualbox] [fips] [cis|stig]}"
+TARGET="${1:?usage: build-packer.sh <target> [fusion|virtualbox] [fips] [cis|stig] [base|docker]}"
 HV="${2:-fusion}"
 FIPS_MODE="${3:-no}"
 # Benchmark to remediate and audit against. CIS is the default; STIG is the DISA
@@ -27,6 +27,16 @@ esac
 # build previously produced the SAME asset name as its non-FIPS sibling.
 VARIANT="$PROFILE_KIND"
 if [ "$FIPS_MODE" = yes ]; then VARIANT="${VARIANT}-fips"; fi
+# Role: docker builds the local twin of the docker-do image. Its disk matches the
+# s-2vcpu-4gb Droplet (80 GB). The CIS layout still sizes /var at 4 G, so the
+# rest of the disk stays free in vg_sys for growing /var once images arrive.
+ROLE="${5:-base}"
+ROLE_ARGS=()
+case "$ROLE" in
+  base)   ;;
+  docker) VARIANT="${VARIANT}-docker"; ROLE_ARGS=(-var "site_role=docker" -var "disk_size_mb=81920") ;;
+  *) echo "role must be base|docker" >&2; exit 1 ;;
+esac
 VMRUN="/Applications/VMware Fusion.app/Contents/Public/vmrun"
 
 case "$HV" in
@@ -47,6 +57,7 @@ VM_NAME=$(grep -E '^\s*vm_name' "packer/vars/${TARGET}.pkrvars.hcl" | cut -d'"' 
 # Serial builds never exposed it.
 if [ "$PROFILE_KIND" != cis ]; then VM_NAME="${VM_NAME}-${PROFILE_KIND}"; fi
 if [ "$FIPS_MODE" = yes ]; then VM_NAME="${VM_NAME}-fips"; fi
+if [ "$ROLE" != base ]; then VM_NAME="${VM_NAME}-${ROLE}"; fi
 OUT_DIR="build/packer/${VM_NAME}-${OUT_SUFFIX}"
 
 echo "==> stopping any leftover build VMs"
@@ -55,10 +66,18 @@ echo "==> stopping any leftover build VMs"
 # Scope to THIS build's VM only. Matching all of build/packer killed a
 # concurrently-running build of the other hypervisor — the cleanup must never
 # touch a sibling build.
-"$VMRUN" -T fusion list 2>/dev/null | grep -F "$(pwd)/$OUT_DIR/" || true | while read -r vmx; do
+# `||` binds LOOSER than `|`, so the previous one-liner
+#     list | grep -F "$OUT_DIR/" || true | while read -r vmx; do ... done
+# parsed as `(list | grep) || (true | while read ...)`. Grep MATCHING a leftover
+# VM returns 0, so the while loop never ran; grep NOT matching ran the loop
+# against the empty output of `true`. The stop loop was unreachable either way,
+# and `rm -rf "$OUT_DIR"` below then deleted files a live vmware-vmx still held —
+# exactly the zombie this step exists to prevent. Capture first, then iterate.
+RUNNING="$("$VMRUN" -T fusion list 2>/dev/null | grep -F "$(pwd)/$OUT_DIR/" || true)"
+while IFS= read -r vmx; do
   [ -n "${vmx:-}" ] || continue
   echo "    stopping $(basename "$vmx")"; "$VMRUN" -T fusion stop "$vmx" hard >/dev/null 2>&1 || true
-done
+done <<< "$RUNNING"
 # VirtualBox registers machines by name GLOBALLY, so a leftover registration —
 # even powered off — makes the next build fail with "Machine settings file
 # already exists". Stopping is not enough; it must be unregistered and deleted.
@@ -141,5 +160,6 @@ exec packer build -on-error=abort -only="$ONLY" \
   -var "variant=${VARIANT}" \
   -var "profile_kind=${PROFILE_KIND}" \
   ${PROFILE_ARGS[@]+"${PROFILE_ARGS[@]}"} \
+  ${ROLE_ARGS[@]+"${ROLE_ARGS[@]}"} \
   -var "render_suffix=-${HV}" ${EXTRA[@]+"${EXTRA[@]}"} \
   -var-file="packer/vars/${TARGET}.pkrvars.hcl" packer/

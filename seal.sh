@@ -59,8 +59,57 @@ fi
 # Both distro families regenerate missing keys at sshd start / first boot.
 log "removing ssh host keys (regenerated on first boot)"
 rm -f /etc/ssh/ssh_host_*_key /etc/ssh/ssh_host_*_key.pub 2>/dev/null
-systemctl enable ssh-keygen.service 2>/dev/null || true   # Ubuntu
-systemctl enable sshd-keygen.target 2>/dev/null || true   # EL
+
+# Regeneration is armed with OUR OWN unit, not the distro's.
+#
+# The previous version ran `systemctl enable ssh-keygen.service 2>/dev/null || true`.
+# Ubuntu 24.04's openssh-server ships no such unit — only ssh.service, ssh.socket,
+# rescue-ssh.target and sshd-socket-generator — so the enable failed on every build
+# and both the redirect and the `|| true` swallowed it. Ubuntu socket-activates
+# sshd, so systemd still held port 22 open, spawned sshd on connect, and sshd died
+# with no host keys. The shipped image therefore accepted TCP on 22 and closed with
+# no banner. Two builds went out that way because nothing verified the result.
+#
+# ssh-keygen -A creates only the keys that are missing, so this is idempotent and
+# safe on EL too. Ordered before BOTH ssh.service and ssh.socket: on Ubuntu the
+# socket is what listens, and ordering against the service alone would not help.
+log "installing cis-ssh-keygen.service (first-boot host key generation)"
+cat > /etc/systemd/system/cis-ssh-keygen.service <<'KEYGEN_UNIT'
+[Unit]
+Description=Generate missing OpenSSH host keys before sshd accepts connections
+Documentation=https://github.com/bryanjbelanger/cis-hardened-images
+DefaultDependencies=no
+After=local-fs.target
+Before=ssh.service ssh.socket sshd.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/bin/ssh-keygen -A
+
+[Install]
+WantedBy=multi-user.target
+KEYGEN_UNIT
+chmod 0644 /etc/systemd/system/cis-ssh-keygen.service
+
+# VERIFY, do not assume. This block is the whole point of the change: a silent
+# failure here ships a VM nobody can log into, and the README names SSH as the
+# only way in. Fail the build instead.
+if ! command -v ssh-keygen >/dev/null 2>&1; then
+  log "FATAL: ssh-keygen binary absent — cannot arm host key regeneration"
+  exit 1
+fi
+systemctl daemon-reload
+if ! systemctl enable cis-ssh-keygen.service >/dev/null 2>&1; then
+  log "FATAL: systemctl enable cis-ssh-keygen.service failed"
+  exit 1
+fi
+if [ ! -L /etc/systemd/system/multi-user.target.wants/cis-ssh-keygen.service ]; then
+  log "FATAL: enable reported success but the wants symlink does not exist"
+  exit 1
+fi
+log "ssh host key regeneration armed and verified (cis-ssh-keygen.service)"
+systemctl enable sshd-keygen.target >/dev/null 2>&1 || true   # EL, harmless elsewhere
 
 # ------------------------------------------------------------------- log reset
 log "truncating logs and login records"
@@ -156,8 +205,30 @@ BENCHMARK="${_benchmark:-unknown}"
 AUDIT_PASS="${_audit_pass:-unknown}"
 AUDIT_FAIL="${_audit_fail:-unknown}"
 AUDIT_NOTES="Known exceptions are documented at the project README."
+IMAGE_ROLE="${IMAGE_ROLE:-base}"
 PROJECT_URL="https://github.com/bryanjbelanger/cis-hardened-images"
 PROVENANCE
+# The Docker host on DigitalOcean deviates from the benchmark in four deliberate
+# ways. An audit score shows a failure but not why it was accepted, and the CIS
+# Docker Benchmark item is not in the SCAP datastream at all. Recording them in
+# the image itself is the only way an operator reading a running host can find
+# out.
+# Deviations 1 and 3 exist only because of the DigitalOcean builder. The local
+# ISO build of the same role has a builder account and the full CIS layout, so
+# it records 2 and 4 only. The numbers stay fixed so they mean the same thing on
+# both images.
+if [ "${IMAGE_ROLE:-base}" = docker ] && [ "${IMAGE_HYPERVISOR:-}" = digitalocean ]; then
+  cat >> /etc/cis-image-release <<'DEVIATIONS'
+DEVIATION_1="sshd_disable_root_login: root login is permitted with a key (PermitRootLogin prohibit-password). DigitalOcean creates no other account and injects the operator key into root, so disabling it yields an unreachable host. Password authentication remains off."
+DEVIATION_3="Filesystem layout: / is a single flat disk. The DigitalOcean builder images a running cloud instance and has no installer, so the separate /tmp /var /var/log /var/log/audit /var/tmp /home volumes the ISO builds create are unavailable. /var/lib/docker alone is recovered as a dedicated LV at first boot (cis-docker-data-volume.service, nodev,nosuid)."
+DEVIATIONS
+fi
+if [ "${IMAGE_ROLE:-base}" = docker ]; then
+  cat >> /etc/cis-image-release <<'DEVIATIONS'
+DEVIATION_2="CIS Docker 2.8 userns-remap: not enabled. User namespace remapping shifts the ownership of every bind-mounted path, and the OpenEMR stack bind-mounts sites/ and its TLS material."
+DEVIATION_4="sysctl_net_ipv4_ip_forward: IPv4 forwarding is enabled. Docker requires it to route container traffic. The nftables forward chain policy is drop and accepts only docker0 and br-* bridge traffic."
+DEVIATIONS
+fi
 chmod 0644 /etc/cis-image-release
 # Copy somewhere the unprivileged build user can retrieve it for the manifest.
 cp /etc/cis-image-release /tmp/cis-image-release 2>/dev/null || true

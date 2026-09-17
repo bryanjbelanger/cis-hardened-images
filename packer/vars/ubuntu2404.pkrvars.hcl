@@ -1,7 +1,7 @@
 target       = "ubuntu2404"
 vm_name      = "cis-ubuntu2404"
 iso_url      = "file:///Users/bryanbelanger/Projects/cis-hardened-images/build/ubuntu2404/installer-autoinstall.iso"
-iso_checksum = "sha256:2d14e51fa0d0848f0b6750874180e0f96718d4d6a9ba83afaca7f45c41a75c82"
+iso_checksum = "sha256:9820ac1feee3f1e70eed3fd8f149e492a96442a1eca7cf25ecf0c386fef1a34d"
 ssg_ds       = "ssg-ubuntu2404-ds.xml"
 cis_profile  = "xccdf_org.ssgproject.content_profile_cis_level1_server"
 guest_os_type_vmware     = "ubuntu-64"

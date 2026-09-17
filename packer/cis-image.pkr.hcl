@@ -102,9 +102,47 @@ variable "variant" {
   # identical file name, and `gh release upload --clobber` silently publishes
   # whichever finished last under a name that claims to be the other.
 }
+variable "site_role" {
+  type    = string
+  default = "base"
+  # base | docker. docker turns the ISO build into the local twin of the
+  # docker-do image: site-policy.sh opens 443 and the bridge forwards, and
+  # docker-policy.sh installs the daemon. Set by build-packer.sh's role argument.
+}
 variable "output_dir" {
   type    = string
   default = "build/packer"
+}
+
+# --- DigitalOcean Docker host -------------------------------------------------
+# Used ONLY by the docker-do build below. The digitalocean builder is a snapshot
+# builder: it boots a published cloud image, provisions it and images the result.
+# It never sees installation media, which is why iso_url/iso_checksum are inert
+# on that path and why the 21 mount/partition rules cannot be satisfied there.
+#
+# There is NO do_api_token variable, on purpose. The plugin reads
+# DIGITALOCEAN_TOKEN (or DIGITALOCEAN_ACCESS_TOKEN / DIGITALOCEAN_API_TOKEN)
+# from the environment. Declaring a variable for it invites someone to put a
+# credential in a .pkrvars.hcl file, and this repository holds no secrets.
+variable "do_image" {
+  type    = string
+  default = "ubuntu-24-04-x64"
+}
+variable "do_region" {
+  type    = string
+  default = "nyc3"
+}
+variable "do_size" {
+  type    = string
+  default = "s-2vcpu-4gb"
+}
+variable "do_snapshot_name" {
+  type    = string
+  default = ""
+}
+variable "do_tags" {
+  type    = list(string)
+  default = ["cis-hardened", "packer-build"]
 }
 
 locals {
@@ -292,7 +330,15 @@ build {
     # "unknown" for four fields.
     execute_command  = "echo '${var.ssh_password}' | sudo -S env {{.Vars}} bash '{{.Path}}'"
     script           = "site-policy.sh"
-    environment_vars = ["PROFILE_KIND=${var.profile_kind}"]
+    environment_vars = ["PROFILE_KIND=${var.profile_kind}", "SITE_ROLE=${var.site_role}"]
+  }
+
+  # Docker role only, at the same point as in docker-do: before the second
+  # remediation pass and its reboot. A base build uploads the script and exits 0.
+  provisioner "shell" {
+    execute_command  = "echo '${var.ssh_password}' | sudo -S env {{.Vars}} bash -c 'test \"$SITE_ROLE\" = docker || exit 0; exec bash \"$1\"' _ '{{.Path}}'"
+    script           = "docker-policy.sh"
+    environment_vars = ["SITE_ROLE=${var.site_role}"]
   }
 
   provisioner "shell" {
@@ -361,11 +407,22 @@ build {
     execute_command = "echo '${var.ssh_password}' | sudo -S bash -eux '{{.Path}}'"
     inline = [
       "oscap xccdf eval --profile ${var.cis_profile} --report /root/cis-report.html --results-arf /root/cis-arf.xml /usr/share/xml/scap/ssg/content/${var.ssg_ds} > /root/audit.txt 2>&1 || true",
-      "{ echo pass=$(grep '^Result' /root/audit.txt | grep -c pass); echo fail=$(grep '^Result' /root/audit.txt | grep -c fail); echo total=$(grep -c '^Rule' /root/audit.txt); echo mount_rules_passing=$(grep -A1 -E 'partition_for|mount_option' /root/audit.txt | grep '^Result' | grep -c pass); echo FAILURES:; grep -B1 '^Result.*fail' /root/audit.txt | grep '^Rule' | sed 's/.*content_rule_//'; } > /tmp/audit-summary.txt",
+      # error= and ERRORS: are NOT decoration. This summary counted only pass and
+      # fail, so seven `error` results were invisible in audit.txt across two
+      # builds. An `error` means the scanner could not evaluate the rule at all,
+      # and `oscap --remediate` only fixes rules that FAIL, so an errored rule is
+      # silently never remediated. That is strictly worse than a failure and it
+      # must never again be absent from the summary.
+      "{ echo pass=$(grep '^Result' /root/audit.txt | grep -c pass); echo fail=$(grep '^Result' /root/audit.txt | grep -c fail); echo error=$(grep '^Result' /root/audit.txt | grep -c error); echo notapplicable=$(grep '^Result' /root/audit.txt | grep -c notapplicable); echo total=$(grep -c '^Rule' /root/audit.txt); echo mount_rules_passing=$(grep -A1 -E 'partition_for|mount_option' /root/audit.txt | grep '^Result' | grep -c pass); echo FAILURES:; grep -B1 '^Result.*fail' /root/audit.txt | grep '^Rule' | sed 's/.*content_rule_//'; echo ERRORS:; grep -B1 '^Result.*error' /root/audit.txt | grep '^Rule' | sed 's/.*content_rule_//'; } > /tmp/audit-summary.txt",
       "cp /root/cis-report.html /tmp/cis-report.html",
       # Guest state behind the rules that are still unexplained. Captured
       # here because sealing locks root and the VM is then destroyed.
-      "{ echo '## authselect'; authselect current 2>&1 | head -20; echo; echo '## pam.d/system-auth'; ls -l /etc/pam.d/system-auth; grep -n pam_unix /etc/pam.d/system-auth /etc/pam.d/password-auth 2>&1; echo; echo '## cron'; rpm -q cronie cron 2>&1; systemctl is-enabled crond 2>&1; echo; echo '## aide'; ls -l /var/lib/aide/ 2>&1; echo; echo '## rsyslog'; systemctl is-enabled rsyslog 2>&1; systemctl is-active rsyslog 2>&1; rpm -q rsyslog 2>&1 | head -1; echo; echo '## auditd'; auditctl -s 2>&1 | head -12; echo \"active_rules=$(auditctl -l 2>/dev/null | wc -l)\"; echo \"rulesd=$(ls /etc/audit/rules.d/ 2>/dev/null | tr '\\n' ' ')\"; echo \"immutable_in_files=$(grep -rl -- '-e 2' /etc/audit/rules.d/ 2>/dev/null | tr '\\n' ' ')\"; systemctl is-active auditd 2>&1; echo \"audit-rules_unit=$(systemctl is-enabled audit-rules 2>&1)\"; echo \"auditd_unit=$(systemctl is-enabled auditd 2>&1)\"; augenrules --check 2>&1 | head -3; echo '## audit rule load attempt'; auditctl -R /etc/audit/audit.rules 2>&1 | head -25; echo \"post_load_rules=$(auditctl -l 2>/dev/null | wc -l)\"; } > /tmp/diagnostics.txt 2>&1 || true",
+      # ssh and firewall come FIRST because their absence here is what let two
+      # unreachable images ship. Note this runs BEFORE seal.sh, so the host keys
+      # listed are the build's own keys, which seal.sh then deletes and rearms
+      # via cis-ssh-keygen.service. The arming itself is verified inside seal.sh,
+      # which exits non-zero and fails the build if it cannot confirm it.
+      "{ echo '## ssh (pre-seal)'; echo \"ssh_enabled=$(systemctl is-enabled ssh 2>&1)\"; echo \"ssh_socket_enabled=$(systemctl is-enabled ssh.socket 2>&1)\"; echo \"ssh_active=$(systemctl is-active ssh 2>&1)\"; ls -l /etc/ssh/ssh_host_* 2>&1 | head -12; sshd -t 2>&1 | head -5; echo '## listening sockets'; ss -lntp 2>/dev/null | head -12; echo; echo '## firewall'; echo \"nftables_enabled=$(systemctl is-enabled nftables 2>&1)\"; echo \"nftables_active=$(systemctl is-active nftables 2>&1)\"; echo \"ruleset_lines=$(nft list ruleset 2>/dev/null | wc -l)\"; nft list ruleset 2>&1 | head -60; ls -l /etc/nftables.conf /etc/inet-filter.rules 2>&1; echo; echo '## authselect'; authselect current 2>&1 | head -20; echo; echo '## pam.d/system-auth'; ls -l /etc/pam.d/system-auth; grep -n pam_unix /etc/pam.d/system-auth /etc/pam.d/password-auth 2>&1; echo; echo '## cron'; rpm -q cronie cron 2>&1; systemctl is-enabled crond 2>&1; echo; echo '## aide'; ls -l /var/lib/aide/ 2>&1; echo; echo '## rsyslog'; systemctl is-enabled rsyslog 2>&1; systemctl is-active rsyslog 2>&1; rpm -q rsyslog 2>&1 | head -1; echo; echo '## auditd'; auditctl -s 2>&1 | head -12; echo \"active_rules=$(auditctl -l 2>/dev/null | wc -l)\"; echo \"rulesd=$(ls /etc/audit/rules.d/ 2>/dev/null | tr '\\n' ' ')\"; echo \"immutable_in_files=$(grep -rl -- '-e 2' /etc/audit/rules.d/ 2>/dev/null | tr '\\n' ' ')\"; systemctl is-active auditd 2>&1; echo \"audit-rules_unit=$(systemctl is-enabled audit-rules 2>&1)\"; echo \"auditd_unit=$(systemctl is-enabled auditd 2>&1)\"; augenrules --check 2>&1 | head -3; echo '## audit rule load attempt'; auditctl -R /etc/audit/audit.rules 2>&1 | head -25; echo \"post_load_rules=$(auditctl -l 2>/dev/null | wc -l)\"; } > /tmp/diagnostics.txt 2>&1 || true",
       "chmod a+r /tmp/audit-summary.txt /tmp/cis-report.html /tmp/diagnostics.txt",
     ]
   }
@@ -409,6 +466,7 @@ build {
       "CIS_PROFILE=${var.cis_profile}",
       "SSG_DS=${var.ssg_ds}",
       "IMAGE_HYPERVISOR=${source.type}",
+      "IMAGE_ROLE=${var.site_role}",
     ]
   }
 
@@ -457,4 +515,201 @@ build {
       "ls -lh \"$OUT\" | awk '{print \"OVA: \" $5}'",
     ]
   }
+}
+
+# =============================================================================
+# DigitalOcean Docker host
+# =============================================================================
+source "digitalocean" "docker" {
+  # api_token is deliberately absent — the plugin reads DIGITALOCEAN_TOKEN from
+  # the environment. See the variable comments above.
+  image  = var.do_image
+  region = var.do_region
+  size   = var.do_size
+
+  droplet_name  = var.vm_name
+  snapshot_name = var.do_snapshot_name != "" ? var.do_snapshot_name : "${var.vm_name}-{{timestamp}}"
+  tags          = var.do_tags
+
+  # DO injects the build key into root and creates no other account, so root is
+  # the only way in. do-root-access.sh runs first and keeps it that way through
+  # remediation — without it the build dies at the first reboot. See F14 in that
+  # script's header.
+  communicator           = "ssh"
+  ssh_username           = "root"
+  ssh_timeout            = "20m"
+  ssh_handshake_attempts = 100
+
+  monitoring = true
+  ipv6       = false
+}
+
+# A SEPARATE build block, not another source on the `cis` build. Three of that
+# block's steps are actively wrong here:
+#   * every provisioner authenticates with `echo password | sudo -S`. There is
+#     no builder account and no build password on a Droplet.
+#   * lock-accounts.sh sets a published password on builder, runs `passwd -l
+#     root` and detaches a poweroff. On this image root IS the administrative
+#     account, so that locks the operator out of the host they just paid to
+#     build, and the detached poweroff races the builder's own snapshot step.
+#   * both shell-local post-processors produce OVAs from a local VM directory
+#     that does not exist on this path.
+build {
+  name    = "docker-do"
+  sources = ["source.digitalocean.docker"]
+
+  provisioner "file" {
+    source      = var.staged_datastream != "" ? var.staged_datastream : "/dev/null"
+    destination = "/tmp/${var.ssg_ds}"
+  }
+
+  # FIRST, before anything can disable root login. Everything below depends on
+  # this session surviving remediation and two reboots.
+  provisioner "shell" {
+    execute_command = "bash -eux '{{.Path}}'"
+    script          = "do-root-access.sh"
+  }
+
+  provisioner "shell" {
+    execute_command = "bash '{{.Path}}'"
+    script          = "prepare.sh"
+  }
+
+  provisioner "shell" {
+    execute_command   = "bash -eux '{{.Path}}'"
+    expect_disconnect = true
+    inline = [
+      "oscap xccdf eval --remediate --profile ${var.cis_profile} --report /root/remediation.html /usr/share/xml/scap/ssg/content/${var.ssg_ds} || [ $? -eq 2 ]",
+    ]
+  }
+
+  # The sshd_disable_root_login fix strips PermitRootLogin from every drop-in.
+  # Restore root access before the reboot makes the change effective.
+  provisioner "shell" {
+    execute_command = "bash -eux '{{.Path}}'"
+    script          = "do-root-access.sh"
+  }
+
+  provisioner "shell" {
+    execute_command   = "bash -eux '{{.Path}}'"
+    inline            = ["systemctl reboot"]
+    expect_disconnect = true
+  }
+
+  # SITE_ROLE=docker is what opens 443 and gives the forward chain its bridge
+  # accepts. {{.Vars}} is REQUIRED — see the identical note on the cis build.
+  # Dropping it here would silently take the `base` branch and ship a host whose
+  # containers cannot talk to anything.
+  provisioner "shell" {
+    pause_before     = "45s"
+    execute_command  = "env {{.Vars}} bash '{{.Path}}'"
+    script           = "site-policy.sh"
+    environment_vars = ["PROFILE_KIND=${var.profile_kind}", "SITE_ROLE=docker"]
+  }
+
+  # Docker goes on BEFORE the second remediation pass and the reboot that
+  # follows it, so that pass gets a chance to correct anything the Docker
+  # packages install with loose permissions, and so zy-docker.rules is loaded by
+  # dedup-audit-rules.sh rather than sitting on disk until first boot.
+  provisioner "shell" {
+    execute_command = "bash '{{.Path}}'"
+    script          = "docker-policy.sh"
+  }
+
+  provisioner "shell" {
+    execute_command = "bash -eux '{{.Path}}'"
+    inline = [
+      "oscap xccdf eval --remediate --profile ${var.cis_profile} --report /root/remediation2.html /usr/share/xml/scap/ssg/content/${var.ssg_ds} || [ $? -eq 2 ]",
+      "if [ -f /etc/audit/rules.d/immutable.rules ]; then mv -f /etc/audit/rules.d/immutable.rules /etc/audit/rules.d/zz-immutable.rules; fi",
+      "for f in /etc/audit/rules.d/*.rules; do case \"$(basename \"$f\")\" in zz-*) ;; *) grep -q -- '-e 2' \"$f\" && mv -f \"$f\" \"/etc/audit/rules.d/zz-$(basename \"$f\")\" ;; esac; done",
+      "true",
+    ]
+  }
+
+  provisioner "shell" {
+    execute_command = "bash -eux '{{.Path}}'"
+    script          = "do-root-access.sh"
+  }
+
+  provisioner "shell" {
+    execute_command   = "bash -eux '{{.Path}}'"
+    inline            = ["systemctl reboot"]
+    expect_disconnect = true
+  }
+
+  provisioner "shell" {
+    execute_command = "bash '{{.Path}}'"
+    script          = "dedup-audit-rules.sh"
+  }
+
+  provisioner "shell" {
+    execute_command = "bash '{{.Path}}'"
+    script          = "fix-journald-forwarding.sh"
+  }
+
+  provisioner "shell" {
+    pause_before    = "45s"
+    execute_command = "bash -eux '{{.Path}}'"
+    inline = [
+      "oscap xccdf eval --profile ${var.cis_profile} --report /root/cis-report.html --results-arf /root/cis-arf.xml /usr/share/xml/scap/ssg/content/${var.ssg_ds} > /root/audit.txt 2>&1 || true",
+      "{ echo pass=$(grep '^Result' /root/audit.txt | grep -c pass); echo fail=$(grep '^Result' /root/audit.txt | grep -c fail); echo error=$(grep '^Result' /root/audit.txt | grep -c error); echo notapplicable=$(grep '^Result' /root/audit.txt | grep -c notapplicable); echo total=$(grep -c '^Rule' /root/audit.txt); echo mount_rules_passing=$(grep -A1 -E 'partition_for|mount_option' /root/audit.txt | grep '^Result' | grep -c pass); echo FAILURES:; grep -B1 '^Result.*fail' /root/audit.txt | grep '^Rule' | sed 's/.*content_rule_//'; echo ERRORS:; grep -B1 '^Result.*error' /root/audit.txt | grep '^Rule' | sed 's/.*content_rule_//'; } > /tmp/audit-summary.txt",
+      "cp /root/cis-report.html /tmp/cis-report.html",
+      # Same diagnostics as the cis build, plus the docker state. The docker
+      # block is the only evidence that the daemon configuration and the
+      # first-boot volume unit actually landed, since NONE of it is in the SCAP
+      # datastream and the audit above cannot see any of it.
+      "{ echo '## ssh (pre-seal)'; echo \"ssh_enabled=$(systemctl is-enabled ssh 2>&1)\"; echo \"ssh_socket_enabled=$(systemctl is-enabled ssh.socket 2>&1)\"; sshd -T 2>&1 | grep -iE 'permitrootlogin|allowgroups|^port '; ls -l /etc/ssh/ssh_host_* 2>&1 | head -12; echo '## listening sockets'; ss -lntp 2>/dev/null | head -12; echo; echo '## firewall'; echo \"nftables_enabled=$(systemctl is-enabled nftables 2>&1)\"; nft list ruleset 2>&1 | head -80; echo; echo '## docker'; docker --version 2>&1; docker compose version 2>&1 | head -1; echo \"docker_enabled=$(systemctl is-enabled docker 2>&1)\"; echo \"docker_active=$(systemctl is-active docker 2>&1)\"; cat /etc/docker/daemon.json 2>&1; echo \"volume_unit=$(systemctl is-enabled cis-docker-data-volume 2>&1)\"; ls -l /usr/local/sbin/cis-docker-data-volume 2>&1; echo; echo '## cloud-init'; cloud-init --version 2>&1; echo \"cloudinit_enabled=$(systemctl is-enabled cloud-init 2>&1)\"; echo; echo '## aide'; ls -l /var/lib/aide/ 2>&1; echo; echo '## auditd'; auditctl -s 2>&1 | head -12; echo \"active_rules=$(auditctl -l 2>/dev/null | wc -l)\"; echo \"docker_rules=$(auditctl -l 2>/dev/null | grep -c docker)\"; echo \"rulesd=$(ls /etc/audit/rules.d/ 2>/dev/null | tr '\\n' ' ')\"; } > /tmp/diagnostics.txt 2>&1 || true",
+      "chmod a+r /tmp/audit-summary.txt /tmp/cis-report.html /tmp/diagnostics.txt",
+    ]
+  }
+
+  provisioner "file" {
+    direction   = "download"
+    source      = "/tmp/audit-summary.txt"
+    destination = "${var.output_dir}/${var.vm_name}-${source.type}-audit.txt"
+  }
+
+  provisioner "file" {
+    direction   = "download"
+    source      = "/tmp/cis-report.html"
+    destination = "${var.output_dir}/${var.vm_name}-${source.type}-report.html"
+  }
+
+  provisioner "file" {
+    direction   = "download"
+    source      = "/tmp/diagnostics.txt"
+    destination = "${var.output_dir}/${var.vm_name}-${source.type}-diagnostics.txt"
+  }
+
+  # Seal LAST. The AIDE baseline it builds must be taken after docker-policy.sh,
+  # or the shipped image's first integrity check reports every Docker binary and
+  # unit file as an unexpected addition.
+  #
+  # IMAGE_ROLE=docker tells seal.sh to record the two deliberate deviations this
+  # platform forces (key-only root login, no userns-remap) in
+  # /etc/cis-image-release, rather than leaving them undocumented.
+  provisioner "shell" {
+    execute_command = "env {{.Vars}} bash -eux '{{.Path}}'"
+    script          = "seal.sh"
+    environment_vars = [
+      "CIS_PROFILE=${var.cis_profile}",
+      "SSG_DS=${var.ssg_ds}",
+      "IMAGE_HYPERVISOR=${source.type}",
+      "IMAGE_ROLE=docker",
+    ]
+  }
+
+  provisioner "file" {
+    direction   = "download"
+    source      = "/tmp/cis-image-release"
+    destination = "${var.output_dir}/${var.vm_name}-${source.type}-release.txt"
+  }
+
+  provisioner "file" {
+    direction   = "download"
+    source      = "/tmp/seal.log"
+    destination = "${var.output_dir}/${var.vm_name}-${source.type}-seal.log"
+  }
+
+  # NO lock-accounts.sh and NO post-processors. See the block comment above.
 }
