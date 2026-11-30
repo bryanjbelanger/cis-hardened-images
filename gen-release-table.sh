@@ -35,7 +35,7 @@ def cell(varmap, variant):
         return vm if vm == vb else f"{vm} · vbox {vb}"
     return vm or vb or "—"
 
-order = ["rocky9", "rocky10", "alma9", "alma10", "ubuntu2404", "debian12"]
+order = ["rocky9", "rocky10", "alma9", "alma10", "ubuntu2404"]
 targets = [t for t in order if t in by] + [t for t in sorted(by) if t not in order]
 
 print("| Target | OS | CIS L1 Server | DISA STIG | STIG + FIPS |")
