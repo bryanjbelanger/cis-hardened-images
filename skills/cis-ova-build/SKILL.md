@@ -1,18 +1,16 @@
 ---
 name: cis-ova-build
-description: Build a CIS Server Level 1 hardened OVA for any supported Fedora-family EL target (Rocky/Alma 9 and 10, CentOS Stream 10) end to end in VMware Fusion — unattended kickstart install with OpenSCAP %post remediation, first-boot oscap audit, seal, and OVA export. Use when the user asks to build, rebuild, or audit a CIS/hardened OVA.
+description: Build a CIS Server Level 1 hardened OVA for any supported Fedora-family EL target (Rocky/Alma 9 and 10) end to end in VMware Fusion — unattended kickstart install with OpenSCAP %post remediation, first-boot oscap audit, seal, and OVA export. Use when the user asks to build, rebuild, or audit a CIS/hardened OVA.
 ---
 
 # CIS Server L1 hardened OVA (Fedora-family EL, VMware Fusion)
 
-Targets are defined in `targets/*.conf` (rocky9, rocky10, alma9, alma10,
-cs10) — each carries hostname, ISO/checksum URLs, AppStream repo, SSG
+Targets are defined in `targets/*.conf` (rocky9, rocky10, alma9, alma10) — each carries hostname, ISO/checksum URLs, AppStream repo, SSG
 datastream name, and EL major. All targets harden in %post via `oscap xccdf eval
 --remediate`: the Anaconda OSCAP addon is unusable on EL10 (removed upstream)
 AND on EL9 minimal media ("SCAP Security Guide not found on the system" — the
 addon needs SSG content in the installer runtime, which only the DVD carries).
-Optional FIPS: `FIPS=yes ./render.sh <target>` appends fips=1. CentOS Stream targets carry a documented
-caveat: CIS benchmarks track RHEL releases and Stream runs ahead of them.
+Optional FIPS: `FIPS=yes ./render.sh <target>` appends fips=1.
 Below, TARGET is the target name and VM/hostname is `cis-<TARGET>`.
 
 All VM and guest operations are MCP-only: `vmware-fusion` server for the
