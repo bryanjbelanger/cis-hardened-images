@@ -58,13 +58,15 @@ case "$HV" in
       VBoxManage import "$OVA" --vsys 0 --vmname "$NAME" --basefolder "$WORK" >/dev/null
       VBoxManage modifyvm "$NAME" --nic1 nat --natpf1 "boottest,tcp,127.0.0.1,$PORT,,22"
     }
-    start()   { VBoxManage startvm "$NAME" --type headless >/dev/null; }
+    # VirtualBox keeps the session lock for a moment after power off.
+    retry() { local i; for i in 1 2 3 4 5 6; do "$@" && return 0; sleep 5; done; return 1; }
+    start()   { retry VBoxManage startvm "$NAME" --type headless >/dev/null; }
     running() { VBoxManage list runningvms | grep -qF "\"$NAME\""; }
     stop()    { VBoxManage controlvm "$NAME" acpipowerbutton; }
     up()      { ssh_banner 127.0.0.1 "$PORT"; }
     destroy() {
       if running; then VBoxManage controlvm "$NAME" poweroff || true; sleep 5; fi
-      VBoxManage unregistervm "$NAME" --delete >/dev/null 2>&1 || echo "WARNING: test VM left at $WORK" >&2
+      retry VBoxManage unregistervm "$NAME" --delete >/dev/null 2>&1 || echo "WARNING: test VM left at $WORK" >&2
     }
     ;;
   *) echo "ERROR: hypervisor must be vmware or virtualbox" >&2; exit 1 ;;
