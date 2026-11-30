@@ -55,7 +55,7 @@ variable "root_password" {
 }
 variable "disk_size_mb" {
   type    = number
-  default = 25600
+  default = 40960
 }
 variable "memory_mb" {
   type    = number

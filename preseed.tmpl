@@ -80,7 +80,7 @@ d-i partman-auto/expert_recipe string                         \
                       use_filesystem{ } filesystem{ ext4 }    \
                       mountpoint{ / }                         \
               .                                               \
-              1024 1024 1024 ext4                             \
+              10240 10240 10240 ext4                          \
                       $defaultignore{ } $lvmok{ }             \
                       lv_name{ home }                         \
                       method{ format } format{ }              \

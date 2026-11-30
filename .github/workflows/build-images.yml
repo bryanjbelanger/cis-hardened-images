@@ -78,7 +78,7 @@ jobs:
           echo "target=${{ inputs.target || 'rocky9' }} hypervisor=${{ inputs.hypervisor || 'fusion' }} fips=${{ inputs.fips || 'no' }}"
           for t in xorriso hdiutil VBoxManage; do command -v $t >/dev/null || { echo "MISSING: $t"; exit 1; }; done
           test -x "/Applications/VMware Fusion.app/Contents/Library/VMware OVF Tool/ovftool" || { echo "MISSING: ovftool"; exit 1; }
-          df -g / | tail -1 | awk '{ if ($4 < 40) { print "LOW DISK: " $4 "GB free, need ~40GB"; exit 1 } else print "disk ok: " $4 "GB free" }'
+          df -g / | tail -1 | awk '{ if ($4 < 60) { print "LOW DISK: " $4 "GB free, need ~60GB"; exit 1 } else print "disk ok: " $4 "GB free" }'
 
       - name: Build credentials
         env:
