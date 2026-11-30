@@ -1,11 +1,11 @@
 ---
 name: cis-ova-build
-description: Build a CIS Server Level 1 hardened OVA for any supported Fedora-family EL target (Rocky/Alma/CentOS Stream 9 and 10) end to end in VMware Fusion — unattended kickstart install with OpenSCAP %post remediation, first-boot oscap audit, seal, and OVA export. Use when the user asks to build, rebuild, or audit a CIS/hardened OVA.
+description: Build a CIS Server Level 1 hardened OVA for any supported Fedora-family EL target (Rocky/Alma 9 and 10, CentOS Stream 10) end to end in VMware Fusion — unattended kickstart install with OpenSCAP %post remediation, first-boot oscap audit, seal, and OVA export. Use when the user asks to build, rebuild, or audit a CIS/hardened OVA.
 ---
 
 # CIS Server L1 hardened OVA (Fedora-family EL, VMware Fusion)
 
-Targets are defined in `targets/*.conf` (rocky9, rocky10, alma9, alma10, cs9,
+Targets are defined in `targets/*.conf` (rocky9, rocky10, alma9, alma10,
 cs10) — each carries hostname, ISO/checksum URLs, AppStream repo, SSG
 datastream name, and EL major. All targets harden in %post via `oscap xccdf eval
 --remediate`: the Anaconda OSCAP addon is unusable on EL10 (removed upstream)

@@ -310,13 +310,13 @@ separate paths rather than pretending one abstraction covers all nine targets.
 
 ## Supported targets
 
-Nine targets in `targets/*.conf`, three provisioner families:
+Six targets in `targets/*.conf`, two provisioner families in use:
 
 | Provisioner | Targets | Installer | Delivery |
 |---|---|---|---|
-| `kickstart` | `rocky9` `rocky10` `alma9` `alma10` `cs9` `cs10` | Anaconda | ISO labeled **OEMDRV** |
-| `autoinstall` | `ubuntu2404` `ubuntu2204` | Subiquity | ISO labeled **CIDATA** + repacked installer ISO |
-| `preseed` | `debian12` | debian-installer | preseed embedded in a repacked ISO, named on the kernel cmdline |
+| `kickstart` | `rocky9` `rocky10` `alma9` `alma10` `cs10` | Anaconda | ISO labeled **OEMDRV** |
+| `autoinstall` | `ubuntu2404` | Subiquity | ISO labeled **CIDATA** + repacked installer ISO |
+| `preseed` | none (Debian 12 was removed 2026-11-29: regular support ended) | debian-installer | preseed embedded in a repacked ISO, named on the kernel cmdline |
 
 The delivery column is the real difference between them. Anaconda and Subiquity
 both discover their config from a volume LABEL; debian-installer discovers
@@ -343,10 +343,6 @@ finished last under a name claiming to be the other.
 | `stig` | DISA STIG | A much larger rule set: Rocky 9 scores 439/12 across 484 rules vs 274/2 across ~276 for CIS L1. |
 | `stig-fips` | DISA STIG + FIPS | Clears `sysctl_crypto_fips_enabled`. Measured: Rocky 9 goes 12 fails → 11. |
 
-**Debian has no STIG** — DISA publishes none and `ssg-debian12` carries only CIS
-and ANSSI profiles. `build-packer.sh debian12 ... stig` refuses immediately
-rather than failing inside oscap twenty minutes later.
-
 Each target file carries its ISO/checksum URLs, repo URLs, SSG datastream, CIS
 profile id, and provisioner. Render with `./render.sh <target|all>`, validate
 with `./validate.sh <target|all>`.
@@ -354,17 +350,13 @@ with `./validate.sh <target|all>`.
 Note the CIS profile id differs by family: EL uses `cis_server_l1`, Ubuntu uses
 `cis_level1_server`. It is a per-target field, not a constant.
 
-### Ubuntu: three facts that differ from EL
+### Ubuntu: two facts that differ from EL
 
 1. **`libopenscap8`, not `openscap-scanner`** — that package does not exist on
    jammy; `libopenscap8` ships `/usr/bin/oscap`. (Verify package existence with
    `apt-cache policy`, NOT by fetching packages.ubuntu.com — that page returns
    200 for nonexistent packages.)
-2. **No packaged SCAP content on 22.04.** `ssg-debderived` is not in jammy at
-   all. The pipeline stages a prebuilt datastream extracted from the *noble*
-   `ssg-debderived` deb (~1.9MB), which carries both `ssg-ubuntu2204-ds.xml`
-   and `ssg-ubuntu2404-ds.xml`. No SSG source build is needed.
-3. **Post-boot fixes needed beyond oscap remediation** (found by auditing, all
+2. **Post-boot fixes needed beyond oscap remediation** (found by auditing, all
    now part of the flow): `libpam-pwquality` must be installed or 12
    `accounts_password_pam_*` rules silently no-op; apparmor needs BOTH the
    `apparmor=1 security=apparmor` kernel args AND `aa-enforce /etc/apparmor.d/*`
@@ -627,10 +619,6 @@ does not mean a weaker image; it is a bigger benchmark.
 | `accounts_authorized_local_users` | **Build artifact** | The `builder` account is not in STIG's expected user list. | Remove or rename `builder` once you have your own admin account. |
 | `sysctl_user_max_user_namespaces_no_remediation` | **Manual by design** | The rule name says it: SSG ships no automated remediation, because disabling user namespaces breaks containers. | Decide per host. Set `user.max_user_namespaces=0` only if nothing on the box needs them. |
 | `selinux_context_elevation_for_sudo` | **Open — not yet diagnosed** | Not investigated. Recorded rather than omitted. | Inspect `sudo -V | grep -i selinux` and your sudoers `TYPE`/`ROLE` settings if your policy requires it. |
-
-**No STIG for Debian.** DISA publishes none, and `ssg-debian12` carries only CIS
-and ANSSI profiles. `build-packer.sh debian12 ... stig` refuses with that
-reason rather than failing inside oscap twenty minutes later.
 
 ## STIG known-exceptions log
 
