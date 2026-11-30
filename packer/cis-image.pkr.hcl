@@ -301,6 +301,7 @@ build {
 
   # A FIPS image that is not in FIPS mode must fail the build, not ship.
   provisioner "shell" {
+    execute_command = "bash '{{.Path}}'" # /tmp is noexec on these images
     inline = [
       "case '${var.variant}' in *-fips) [ \"$(cat /proc/sys/crypto/fips_enabled)\" = 1 ] || { echo 'ERROR: FIPS variant is not in FIPS mode' >&2; exit 1; } ;; esac",
     ]
