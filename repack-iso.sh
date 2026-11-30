@@ -37,46 +37,51 @@ echo "==> extracting $(basename "$SRC")"
 xorriso -osirrox on -indev "$SRC" -extract / "$WORK/iso" >/dev/null 2>&1
 chmod -R u+w "$WORK/iso"
 
+MAPS=()   # only changed files go into the new image; everything else is copied from SRC
 if [ -n "$EMBED" ]; then
   [ -f "$EMBED" ] || { echo "no such file to embed: $EMBED" >&2; exit 1; }
   cp -f "$EMBED" "$WORK/iso/$(basename "$EMBED")"
+  MAPS+=(-map "$WORK/iso/$(basename "$EMBED")" "/$(basename "$EMBED")")
   echo "    embedded $(basename "$EMBED")"
 fi
+
+# BSD sed (macOS) needs `-i ''`; GNU sed (CI on Linux) takes plain -i.
+sed_inplace() { local f=$1; shift; sed -i '' -E "$@" "$f" 2>/dev/null || sed -i -E "$@" "$f"; }
 
 echo "==> adding kernel args: $KARGS"
 patched=0
 # EFI path.
 for cfg in "$WORK/iso/boot/grub/grub.cfg" "$WORK/iso/EFI/BOOT/grub.cfg"; do
   [ -f "$cfg" ] || continue
-  # Append to every `linux` line that boots a kernel, leaving other lines alone.
-  sed -i '' -E "s|^([[:space:]]*linux[[:space:]]+/[^[:space:]]+.*)$|\1 ${KARGS}|" "$cfg" 2>/dev/null \
-    || sed -i -E "s|^([[:space:]]*linux[[:space:]]+/[^[:space:]]+.*)$|\1 ${KARGS}|" "$cfg"
+  # Add to every `linux` line that boots a kernel, leaving other lines alone.
+  # Before " ---" when present: args after it are for the INSTALLED system.
+  sed_inplace "$cfg" -e "s|^([[:space:]]*linux[[:space:]]+/[^[:space:]]+.*) ---(.*)$|\1 ${KARGS} ---\2|" \
+    -e "/ ---/!s|^([[:space:]]*linux[[:space:]]+/[^[:space:]]+.*)$|\1 ${KARGS}|"
   patched=$((patched+1)); echo "    patched ${cfg#$WORK/iso/}"
+  MAPS+=(-map "$cfg" "/${cfg#$WORK/iso/}")
 done
 # BIOS path.
 for cfg in "$WORK/iso"/isolinux/*.cfg "$WORK/iso"/isolinux/*/*.cfg; do
   [ -f "$cfg" ] || continue
   grep -q '^[[:space:]]*append' "$cfg" || continue
-  sed -i '' -E "s|^([[:space:]]*append[[:space:]]+.*)$|\1 ${KARGS}|" "$cfg" 2>/dev/null \
-    || sed -i -E "s|^([[:space:]]*append[[:space:]]+.*)$|\1 ${KARGS}|" "$cfg"
+  sed_inplace "$cfg" -e "s|^([[:space:]]*append[[:space:]]+.*) ---(.*)$|\1 ${KARGS} ---\2|" \
+    -e "/ ---/!s|^([[:space:]]*append[[:space:]]+.*)$|\1 ${KARGS}|"
   patched=$((patched+1)); echo "    patched ${cfg#$WORK/iso/}"
+  MAPS+=(-map "$cfg" "/${cfg#$WORK/iso/}")
 done
 [ "$patched" -gt 0 ] || { echo "ERROR: no bootloader config patched — the ISO would boot interactively" >&2; exit 1; }
 
 echo "==> writing $(basename "$DEST")"
 install -d "$(dirname "$DEST")"
-# -boot_image any replay reuses the source ISO's boot records, which keeps the
-# result bootable under BIOS and EFI without hand-specifying El Torito options.
-xorriso -as mkisofs \
-  -r -V "$(xorriso -indev "$SRC" -pvd_info 2>/dev/null | sed -n 's/.*Volume Id *: *//p' | head -1 | cut -c1-32)" \
-  -o "$DEST" \
-  -boot_image any replay \
-  "$WORK/iso" >/dev/null 2>&1 || {
-    echo "    replay failed, retrying without boot image replay (EFI-only boot)"
-    xorriso -as mkisofs -r -o "$DEST" "$WORK/iso" >/dev/null 2>&1
-  }
-
-[ -f "$DEST" ] || { echo "ERROR: $DEST not produced" >&2; exit 1; }
+# Native mode, not `-as mkisofs`: `-boot_image any replay` is a native command,
+# so under mkisofs emulation it always failed, and the old fallback then wrote an
+# ISO with NO boot records at all. Reading -indev SRC keeps its volume id and
+# boot records; -map replaces only the files changed above.
+rm -f "$DEST"
+xorriso -indev "$SRC" -outdev "$DEST" "${MAPS[@]}" -boot_image any replay >/dev/null 2>&1 \
+  || { echo "ERROR: xorriso failed to write $DEST" >&2; exit 1; }
+xorriso -indev "$DEST" -report_el_torito plain 2>/dev/null | grep -q 'El Torito boot img' \
+  || { echo "ERROR: $DEST has no boot records" >&2; exit 1; }
 echo "==> done: $DEST ($(ls -lh "$DEST" | awk '{print $5}'))"
 
 # Verify the arguments actually landed — a repack that silently fails to patch
