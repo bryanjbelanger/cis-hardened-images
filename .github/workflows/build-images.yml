@@ -184,6 +184,33 @@ jobs:
           fi
           echo "verified $found asset(s) present on $TAG"
 
+      # Builds run on local disk; only finished images go to the share. A VM
+      # installing onto SMB over Tailscale is slow, and the share's USB disk has
+      # dropped out once, which would kill a build in progress.
+      - name: Copy images to shared drive
+        env:
+          TAG_IN: ${{ inputs.release_tag }}
+          TARGET: ${{ inputs.target }}
+          HV: ${{ inputs.hypervisor }}
+        run: |
+          SHARE=/Volumes/cis-images
+          if ! mount | grep -q " on $SHARE "; then
+            echo "::warning::$SHARE is not mounted; images were not copied to the shared drive"
+            exit 0
+          fi
+          TAG="${TAG_IN:-v$(date +%Y.%m.%d)}"
+          DEST="$SHARE/images/$TAG"
+          mkdir -p "$DEST"
+          PREFIX="cis-${TARGET}-$( [ "$HV" = fusion ] && echo vmware || echo virtualbox )"
+          for f in build/packer/${PREFIX}*; do
+            [ -f "$f" ] || continue
+            n=$(basename "$f")
+            cp "$f" "$DEST/$n.part" && mv "$DEST/$n.part" "$DEST/$n"
+            [ "$(shasum -a 256 < "$f")" = "$(shasum -a 256 < "$DEST/$n")" ] \
+              || { echo "::error::checksum mismatch after copy: $n"; exit 1; }
+            echo "copied $n"
+          done
+
       - name: Build evidence
         if: always()
         uses: actions/upload-artifact@v4
