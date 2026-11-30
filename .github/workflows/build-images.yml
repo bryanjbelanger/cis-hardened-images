@@ -149,7 +149,7 @@ jobs:
 
           Verify before importing: \`shasum -a 256 -c <asset>.sha256\`
 
-          First login is \`builder\` / \`builder\`, expired on first use. Root is locked.
+          First login is \`builder\` / \`cis-hardened\`, expired on first use. Root is locked.
           \`manifest.json\` carries full provenance for every image.
 
           Every failing rule is documented with remediation in the project README's
