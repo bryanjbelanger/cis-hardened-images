@@ -43,7 +43,8 @@ bootloader --append="audit=1 audit_backlog_limit=8192"
 
 # CIS 1.1.x partition layout: separate filesystems with restrictive mount
 # options. L1 requires /tmp and /var/tmp separation; the rest is L2 but
-# harmless to exceed. ~21GB total inside a 25GB disk.
+# harmless to exceed. Server: ~30GB inside a 40GB disk (workstation: 51GB disk); the
+# rest stays free in vg_sys for growing a volume later.
 zerombr
 clearpart --all --initlabel
 reqpart --add-boot

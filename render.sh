@@ -30,13 +30,13 @@ render_one() {
     CIS_PROFILE="xccdf_org.ssgproject.content_profile_stig"
   fi
 
-  # Workstation adds a GNOME desktop, with larger volumes on a 40 GB disk.
-  local env_group=minimal-environment desktop="" root_gb=8 home_gb=1 var_gb=4
+  # Workstation adds a GNOME desktop, with larger volumes on a 51 GB disk.
+  local env_group=minimal-environment desktop="" root_gb=8 home_gb=10 var_gb=4
   if [[ ${PROFILE:-cis} == workstation ]]; then
     CIS_PROFILE=$(workstation_profile)
     env_group=workstation-product-environment
     desktop="xconfig --startxonboot"
-    root_gb=16 home_gb=4 var_gb=8
+    root_gb=16 var_gb=8
   fi
 
   # HYPERVISOR selects the guest agent — the daemon each hypervisor's management

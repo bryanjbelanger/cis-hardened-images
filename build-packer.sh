@@ -159,7 +159,7 @@ fi
 PROFILE_ARGS=()
 case "$PROFILE_KIND" in
   stig) PROFILE_ARGS=(-var "cis_profile=xccdf_org.ssgproject.content_profile_stig") ;;
-  workstation) PROFILE_ARGS=(-var "cis_profile=$(workstation_profile)" -var "disk_size_mb=40960") ;;
+  workstation) PROFILE_ARGS=(-var "cis_profile=$(workstation_profile)" -var "disk_size_mb=51200") ;;
 esac
 
 exec packer build -on-error=abort -only="$ONLY" \

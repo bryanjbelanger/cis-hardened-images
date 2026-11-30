@@ -78,7 +78,7 @@ jobs:
           echo "target=${{ inputs.target || 'rocky9' }} hypervisor=${{ inputs.hypervisor || 'fusion' }} fips=${{ inputs.fips || 'no' }}"
           for t in xorriso hdiutil VBoxManage; do command -v $t >/dev/null || { echo "MISSING: $t"; exit 1; }; done
           test -x "/Applications/VMware Fusion.app/Contents/Library/VMware OVF Tool/ovftool" || { echo "MISSING: ovftool"; exit 1; }
-          df -g / | tail -1 | awk '{ if ($4 < 40) { print "LOW DISK: " $4 "GB free, need ~40GB"; exit 1 } else print "disk ok: " $4 "GB free" }'
+          df -g / | tail -1 | awk '{ if ($4 < 60) { print "LOW DISK: " $4 "GB free, need ~60GB"; exit 1 } else print "disk ok: " $4 "GB free" }'
 
       - name: Build credentials
         env:
@@ -129,6 +129,18 @@ jobs:
           # hypervisor-specific quirks. Do not inline packer here.
           ./build-packer.sh "${{ inputs.target }}" "${{ inputs.hypervisor }}" "${{ inputs.fips }}" "${{ inputs.profile || 'cis' }}"
 
+      # An image that cannot boot from off must never be published or copied.
+      - name: Boot test
+        env:
+          TARGET: ${{ inputs.target }}
+          HV: ${{ inputs.hypervisor }}
+          FIPS: ${{ inputs.fips }}
+          KIND: ${{ inputs.profile || 'cis' }}
+        run: |
+          HVS=$( [ "$HV" = fusion ] && echo vmware || echo virtualbox )
+          FX=$( [ "$FIPS" = yes ] && echo -fips || true )
+          ./boot-test.sh "build/packer/${KIND}${FX}-${TARGET}-${HVS}-amd64.ova" "$HVS" build
+
       - name: Publish artifacts
         if: ${{ inputs.publish == 'yes' }}
         env:
@@ -149,7 +161,7 @@ jobs:
 
           Verify before importing: \`shasum -a 256 -c <asset>.sha256\`
 
-          First login is \`builder\` / \`builder\`, expired on first use. Root is locked.
+          First login is \`builder\` / \`cis-hardened\`, expired on first use. Root is locked.
           \`manifest.json\` carries full provenance for every image.
 
           Every failing rule is documented with remediation in the project README's

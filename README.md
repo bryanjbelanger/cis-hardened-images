@@ -174,7 +174,8 @@ The benchmark cannot be fully satisfied by an image alone. These are yours:
   uses. Nothing is hand-rolled.
 - **CIS partition layout**: separate `/home`, `/tmp`, `/var`, `/var/tmp`,
   `/var/log`, `/var/log/audit` with `nodev,nosuid,noexec` as the benchmark
-  requires.
+  requires. `/home` is 10 GB on a 40 GB disk, with free space left in `vg_sys`
+  to grow a volume. The DigitalOcean image has one flat disk instead.
 - **auditd** enabled from first boot, **AIDE** file-integrity baseline built
   against the shipped state, **SELinux enforcing** (EL) / **AppArmor enforcing**
   (Ubuntu).
@@ -346,6 +347,10 @@ finished last under a name claiming to be the other.
 Each target file carries its ISO/checksum URLs, repo URLs, SSG datastream, CIS
 profile id, and provisioner. Render with `./render.sh <target|all>`, validate
 with `./validate.sh <target|all>`.
+
+CI boot-tests every built image before it publishes or copies it:
+`./boot-test.sh <image.ova> <vmware|virtualbox>` imports a throwaway VM and
+requires SSH to answer after each of 3 boots from off. It does not log in.
 
 Note the CIS profile id differs by family: EL uses `cis_server_l1`, Ubuntu uses
 `cis_level1_server`. It is a per-target field, not a constant.
