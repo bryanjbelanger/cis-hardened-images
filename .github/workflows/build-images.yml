@@ -10,6 +10,7 @@ on:
       target:      { required: true,  type: string }
       hypervisor:  { required: true,  type: string }
       fips:        { required: false, type: string, default: "no" }
+      profile:     { required: false, type: string, default: "cis" }
       publish:     { required: false, type: string, default: "no" }
       # Passed down by build-matrix.yml so every job in a run targets ONE
       # release. Each job computing its own date splits a run that crosses
@@ -33,6 +34,12 @@ on:
         default: "no"
         type: choice
         options: ["no", "yes"]
+      profile:
+        description: "Benchmark to harden and audit against"
+        required: false
+        default: "cis"
+        type: choice
+        options: ["cis", "stig"]
       publish:
         description: "Attach the OVA to a GitHub release"
         required: false
@@ -52,7 +59,7 @@ on:
 # build in parallel across the runner pool. The key is the VM name — two runs
 # of the SAME combination would fight over one VM, so that is what we serialize.
 concurrency:
-  group: image-${{ inputs.target || 'rocky9' }}-${{ inputs.hypervisor || 'fusion' }}-${{ inputs.fips || 'no' }}
+  group: image-${{ inputs.target || 'rocky9' }}-${{ inputs.hypervisor || 'fusion' }}-${{ inputs.fips || 'no' }}-${{ inputs.profile || 'cis' }}
   cancel-in-progress: false
 
 permissions:
@@ -120,7 +127,7 @@ jobs:
         run: |
           # build-packer.sh owns cleanup ordering, render isolation and the
           # hypervisor-specific quirks. Do not inline packer here.
-          ./build-packer.sh "${{ inputs.target }}" "${{ inputs.hypervisor }}" "${{ inputs.fips }}"
+          ./build-packer.sh "${{ inputs.target }}" "${{ inputs.hypervisor }}" "${{ inputs.fips }}" "${{ inputs.profile || 'cis' }}"
 
       - name: Publish artifacts
         if: ${{ inputs.publish == 'yes' }}
@@ -151,12 +158,14 @@ jobs:
           # workspace between runs, so a bare build/packer/*.ova glob also
           # publishes stale OVAs from earlier runs — silently shipping an image
           # nobody asked for and that no longer matches the source.
-          # FIPS files carry -fips in two places: the VM name (evidence files)
-          # and the variant (OVA), so one prefix cannot match both.
+          # Evidence files are named after the VM (cis-<target>[-stig][-fips]-*),
+          # the OVA after the variant (<cis|stig>[-fips]-<target>-*).
           HVS=$( [ "${{ inputs.hypervisor }}" = fusion ] && echo vmware || echo virtualbox )
           FX=$( [ "${{ inputs.fips }}" = yes ] && echo -fips || true )
-          PREFIX="cis-${{ inputs.target }}${FX}-${HVS}"
-          OVA="cis${FX}-${{ inputs.target }}-${HVS}-amd64.ova"
+          KIND="${{ inputs.profile || 'cis' }}"
+          SX=$( [ "$KIND" = stig ] && echo -stig || true )
+          PREFIX="cis-${{ inputs.target }}${SX}${FX}-${HVS}"
+          OVA="${KIND}${FX}-${{ inputs.target }}-${HVS}-amd64.ova"
           echo "publishing assets matching ${PREFIX}* and ${OVA}*"
           expected=""
           found=0
@@ -203,6 +212,7 @@ jobs:
           TARGET: ${{ inputs.target }}
           HV: ${{ inputs.hypervisor }}
           FIPS: ${{ inputs.fips }}
+          KIND: ${{ inputs.profile || 'cis' }}
         run: |
           SHARE=/Volumes/cis-images
           if ! mount | grep -q " on $SHARE "; then
@@ -214,8 +224,9 @@ jobs:
           mkdir -p "$DEST"
           HVS=$( [ "$HV" = fusion ] && echo vmware || echo virtualbox )
           FX=$( [ "$FIPS" = yes ] && echo -fips || true )
+          SX=$( [ "$KIND" = stig ] && echo -stig || true )
           done_list=""
-          for f in build/packer/cis-${TARGET}${FX}-${HVS}* build/packer/cis${FX}-${TARGET}-${HVS}-amd64.ova*; do
+          for f in build/packer/cis-${TARGET}${SX}${FX}-${HVS}* build/packer/${KIND}${FX}-${TARGET}-${HVS}-amd64.ova*; do
             [ -f "$f" ] || continue
             n=$(basename "$f")
             case " $done_list " in *" $n "*) continue ;; esac
@@ -230,7 +241,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: evidence-${{ inputs.target }}-${{ inputs.hypervisor }}-fips${{ inputs.fips }}
+          name: evidence-${{ inputs.target }}-${{ inputs.hypervisor }}-fips${{ inputs.fips }}-${{ inputs.profile || 'cis' }}
           path: |
             build/packer/*audit*.txt
             build/packer/*seal*.log
