@@ -174,7 +174,8 @@ The benchmark cannot be fully satisfied by an image alone. These are yours:
   uses. Nothing is hand-rolled.
 - **CIS partition layout**: separate `/home`, `/tmp`, `/var`, `/var/tmp`,
   `/var/log`, `/var/log/audit` with `nodev,nosuid,noexec` as the benchmark
-  requires.
+  requires. `/home` is 10 GB on a 40 GB disk, with free space left in `vg_sys`
+  to grow a volume. The DigitalOcean image has one flat disk instead.
 - **auditd** enabled from first boot, **AIDE** file-integrity baseline built
   against the shipped state, **SELinux enforcing** (EL) / **AppArmor enforcing**
   (Ubuntu).

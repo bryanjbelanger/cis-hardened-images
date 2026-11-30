@@ -44,7 +44,7 @@ autoinstall:
 
       - {id: lv_root, type: lvm_partition, volgroup: vg_sys, name: root, size: 8G, preserve: false}
       - {id: fs_root, type: format, volume: lv_root, fstype: ext4, preserve: false}
-      - {id: lv_home, type: lvm_partition, volgroup: vg_sys, name: home, size: 1G, preserve: false}
+      - {id: lv_home, type: lvm_partition, volgroup: vg_sys, name: home, size: 10G, preserve: false}
       - {id: fs_home, type: format, volume: lv_home, fstype: ext4, preserve: false}
       - {id: lv_tmp, type: lvm_partition, volgroup: vg_sys, name: tmp, size: 1G, preserve: false}
       - {id: fs_tmp, type: format, volume: lv_tmp, fstype: ext4, preserve: false}

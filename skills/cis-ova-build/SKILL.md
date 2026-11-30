@@ -38,7 +38,7 @@ file prep (rendering the kickstart) uses local file tools.
 
 ## Phase 2 — Unattended install
 
-4. `vm action=create vm=cis-TARGET disk_gb=25` (EFI, SATA, NAT — defaults fit)
+4. `vm action=create vm=cis-TARGET disk_gb=40` (EFI, SATA, NAT — defaults fit)
 5. `vm action=attach_iso vm=cis-TARGET iso_path=<target iso> device=sata0:1`
 6. `vm action=attach_iso vm=cis-TARGET iso_path=build/oemdrv.iso device=sata0:2`
 7. `vm action=start` — Anaconda finds OEMDRV, installs and remediates in
