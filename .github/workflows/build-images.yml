@@ -39,6 +39,10 @@ on:
         default: "no"
         type: choice
         options: ["no", "yes"]
+      release_tag:
+        description: "Existing release to add to (e.g. v2026.11.29). Empty: v<today>"
+        required: false
+        default: ""
   schedule:
     # Monthly canary for CVE currency. Full-matrix rebuilds go through
     # build-matrix.yml, which fans out across the runner pool.
