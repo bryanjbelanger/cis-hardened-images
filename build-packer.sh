@@ -121,8 +121,8 @@ echo "==> packer build"
 # directory, and needing a datastream staged in — see prepare.sh.
 target_load "$TARGET"
 
-# FIPS is implemented ONLY for the kickstart family, via `fips-mode-setup` in
-# %post. There is no autoinstall or preseed equivalent here: render.sh's
+# FIPS is implemented ONLY for the kickstart family (fips-mode-setup in %post on
+# EL9, the installer boot menu on EL10). There is no autoinstall or preseed equivalent here: render.sh's
 # fips_arg is assigned once, to "", and never set, so FIPS=yes on Ubuntu or
 # Debian silently produced an image named cis-fips-* with no FIPS in it.
 # Ubuntu's FIPS modules require an Ubuntu Pro subscription and are not
@@ -156,6 +156,14 @@ if [ "$SSG_SOURCE" = staged ] && [ ! -f "$STAGED_DS" ]; then
   exit 1
 fi
 
+# EL10 removed fips-mode-setup: FIPS has to be chosen at install time. The
+# installer menu defaults to "Test this media"; one down is "Install ... in FIPS
+# mode" (fips=1), and Anaconda carries that into the installed system.
+BOOT_ARGS=()
+if [ "$FIPS_MODE" = yes ] && [ "${EL_MAJOR:-0}" -ge 10 ]; then
+  BOOT_ARGS=(-var 'boot_command=["<down><enter>"]')
+fi
+
 PROFILE_ARGS=()
 if [ "$PROFILE_KIND" = stig ]; then
   PROFILE_ARGS=(-var "cis_profile=xccdf_org.ssgproject.content_profile_stig")
@@ -166,6 +174,7 @@ exec packer build -on-error=abort -only="$ONLY" \
   -var "variant=${VARIANT}" \
   -var "profile_kind=${PROFILE_KIND}" \
   ${PROFILE_ARGS[@]+"${PROFILE_ARGS[@]}"} \
+  ${BOOT_ARGS[@]+"${BOOT_ARGS[@]}"} \
   ${ROLE_ARGS[@]+"${ROLE_ARGS[@]}"} \
   -var "render_suffix=-${HV}" ${EXTRA[@]+"${EXTRA[@]}"} \
   -var-file="packer/vars/${TARGET}.pkrvars.hcl" packer/

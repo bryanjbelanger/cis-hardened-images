@@ -33,6 +33,11 @@ variable "ssg_ds" {
 variable "cis_profile" {
   type = string
 }
+# Keys typed at the installer boot menu. Empty for every build except EL10 FIPS.
+variable "boot_command" {
+  type    = list(string)
+  default = []
+}
 variable "guest_os_type_vmware" {
   type    = string
   default = "centos9-64"
@@ -176,6 +181,8 @@ source "vmware-iso" "cis" {
   cd_files = ["${local.ks_dir}/"]
   cd_label = var.cd_label
 
+  boot_command = var.boot_command
+
   communicator           = "ssh"
   ssh_username           = var.ssh_username
   ssh_password           = var.ssh_password
@@ -237,6 +244,8 @@ source "virtualbox-iso" "cis" {
   cd_files = ["${local.ks_dir}/"]
   cd_label = var.cd_label
 
+  boot_command = var.boot_command
+
   # EL VirtualBox images ship WITHOUT Guest Additions, and there is currently no
   # way around it:
   #   * EL has no packaged Guest Additions — EPEL 9 ships nothing named
@@ -288,6 +297,13 @@ build {
   provisioner "file" {
     source      = var.staged_datastream != "" ? var.staged_datastream : "/dev/null"
     destination = "/tmp/${var.ssg_ds}"
+  }
+
+  # A FIPS image that is not in FIPS mode must fail the build, not ship.
+  provisioner "shell" {
+    inline = [
+      "case '${var.variant}' in *-fips) [ \"$(cat /proc/sys/crypto/fips_enabled)\" = 1 ] || { echo 'ERROR: FIPS variant is not in FIPS mode' >&2; exit 1; } ;; esac",
+    ]
   }
 
   # No-op on EL (toolchain arrives via kickstart); installs it on Ubuntu, where
