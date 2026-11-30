@@ -12,7 +12,7 @@ set -euo pipefail
 cd "$(dirname "$0")"
 source lib/target.sh
 
-TARGET="${1:?usage: build-packer.sh <target> [fusion|virtualbox] [fips] [cis|stig] [base|docker]}"
+TARGET="${1:?usage: build-packer.sh <target> [fusion|virtualbox] [fips] [cis|stig|workstation] [base|docker]}"
 HV="${2:-fusion}"
 FIPS_MODE="${3:-no}"
 # Benchmark to remediate and audit against. CIS is the default; STIG is the DISA
@@ -21,8 +21,8 @@ FIPS_MODE="${3:-no}"
 PROFILE_KIND="${4:-cis}"
 case "$PROFILE_KIND" in
   cis)  ;;
-  stig) ;;
-  *) echo "profile must be cis|stig" >&2; exit 1 ;;
+  stig|workstation) ;;
+  *) echo "profile must be cis|stig|workstation" >&2; exit 1 ;;
 esac
 # VARIANT names the artifact, and must distinguish every combination — a FIPS
 # build previously produced the SAME asset name as its non-FIPS sibling.
@@ -157,9 +157,10 @@ if [ "$SSG_SOURCE" = staged ] && [ ! -f "$STAGED_DS" ]; then
 fi
 
 PROFILE_ARGS=()
-if [ "$PROFILE_KIND" = stig ]; then
-  PROFILE_ARGS=(-var "cis_profile=xccdf_org.ssgproject.content_profile_stig")
-fi
+case "$PROFILE_KIND" in
+  stig) PROFILE_ARGS=(-var "cis_profile=xccdf_org.ssgproject.content_profile_stig") ;;
+  workstation) PROFILE_ARGS=(-var "cis_profile=$(workstation_profile)" -var "disk_size_mb=40960") ;;
+esac
 
 exec packer build -on-error=abort -only="$ONLY" \
   -var "vm_name=${VM_NAME}" \

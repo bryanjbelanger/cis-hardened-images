@@ -21,6 +21,12 @@
 _TARGET_VARS="PROVISIONER EL_MAJOR SSG_DS CIS_PROFILE SSG_SOURCE STIG_SUPPORTED
   VMWARE_GUEST_OS VBOX_GUEST_OS INSTALL_SRC APPSTREAM_URL BASEOS_REPO FIPS"
 
+# CIS Workstation Level 1 id for the loaded target. EL and Ubuntu name it differently.
+workstation_profile() {
+  local p=${CIS_PROFILE/cis_server_l1/cis_workstation_l1}
+  echo "${p/cis_level1_server/cis_level1_workstation}"
+}
+
 target_load() {
   local name=$1 envfile="targets/$1.conf"
   [[ -f $envfile ]] || { echo "unknown target: $name (no $envfile)" >&2; return 1; }

@@ -23,6 +23,7 @@ firstboot --disable
 selinux --enforcing
 firewall --enabled --ssh
 services --enabled=auditd,firewalld,chronyd@GUEST_SVCS_CSV@
+@DESKTOP@
 
 # Install source: `cdrom` for minimal/dvd ISOs (BaseOS on the media);
 # CentOS Stream boot ISOs carry no packages, so their targets use
@@ -48,10 +49,10 @@ clearpart --all --initlabel
 reqpart --add-boot
 part pv.01 --size=1 --grow
 volgroup vg_sys pv.01
-logvol /              --vgname=vg_sys --name=root   --size=8192
-logvol /home          --vgname=vg_sys --name=home   --size=1024 --fsoptions="nodev,nosuid"
+logvol /              --vgname=vg_sys --name=root   --size=@ROOT_MB@
+logvol /home          --vgname=vg_sys --name=home   --size=@HOME_MB@ --fsoptions="nodev,nosuid"
 logvol /tmp           --vgname=vg_sys --name=tmp    --size=1024 --fsoptions="nodev,nosuid,noexec"
-logvol /var           --vgname=vg_sys --name=var    --size=4096 --fsoptions="nodev,nosuid"
+logvol /var           --vgname=vg_sys --name=var    --size=@VAR_MB@ --fsoptions="nodev,nosuid"
 logvol /var/tmp       --vgname=vg_sys --name=vartmp --size=1024 --fsoptions="nodev,nosuid,noexec"
 logvol /var/log       --vgname=vg_sys --name=log    --size=2048 --fsoptions="nodev,nosuid,noexec"
 logvol /var/log/audit --vgname=vg_sys --name=audit  --size=1024 --fsoptions="nodev,nosuid,noexec"
@@ -74,7 +75,7 @@ user --name=builder --groups=wheel --gecos="Build/audit account" --password=@BUI
 @GUEST_REPO@
 repo --name=AppStream --baseurl=@APPSTREAM_URL@
 %packages
-@^minimal-environment
+@^@ENV_GROUP@
 openscap-scanner
 scap-security-guide
 @GUEST_PKGS@

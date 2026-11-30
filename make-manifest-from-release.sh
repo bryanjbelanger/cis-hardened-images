@@ -74,6 +74,8 @@ def find(suffix, target, hv, variant):
     want = []
     if variant.startswith("stig"):
         want.append("-stig")
+    if variant == "workstation":
+        want.append("-workstation")
     if variant.endswith("fips"):
         want.append("-fips")
     for f in sorted(os.listdir(work)):
@@ -81,6 +83,7 @@ def find(suffix, target, hv, variant):
             continue
         if all(w in f for w in want) and \
            ("-stig" in f) == variant.startswith("stig") and \
+           ("-workstation" in f) == (variant == "workstation") and \
            ("-fips" in f) == variant.endswith("fips"):
             return os.path.join(work, f)
     return None
@@ -93,7 +96,7 @@ for line in open(os.path.join(work, "ovas.tsv")):
     # an earlier version anchored on "cis-" and would have silently skipped
     # every STIG asset, publishing a manifest that omitted half the release
     # while looking complete.
-    m = re.match(r"^(cis|cis-fips|stig|stig-fips)-([a-z0-9]+)-(vmware|virtualbox)-([a-z0-9]+)\.ova$", name)
+    m = re.match(r"^(cis|cis-fips|stig|stig-fips|workstation)-([a-z0-9]+)-(vmware|virtualbox)-([a-z0-9]+)\.ova$", name)
     if not m:
         print(f"    WARNING: unrecognised asset name, skipping: {name}")
         continue

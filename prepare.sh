@@ -14,6 +14,16 @@ set +e
 
 log() { echo "[prepare] $*"; }
 
+# Ubuntu workstation: Subiquity installs from the ISO alone, so the desktop is
+# added here, before remediation. EL gets its desktop from the kickstart.
+if [ "${PROFILE_KIND:-cis}" = workstation ] && command -v apt-get >/dev/null 2>&1; then
+  export DEBIAN_FRONTEND=noninteractive
+  apt-get update -qq
+  apt-get install -y -qq ubuntu-desktop-minimal \
+    || { echo "[prepare] FATAL: desktop install failed" >&2; exit 1; }
+  systemctl set-default graphical.target
+fi
+
 if command -v oscap >/dev/null 2>&1 && ls /usr/share/xml/scap/ssg/content/*-ds.xml >/dev/null 2>&1; then
   log "SCAP toolchain already present — nothing to do (EL path)"
   exit 0

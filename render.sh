@@ -30,6 +30,15 @@ render_one() {
     CIS_PROFILE="xccdf_org.ssgproject.content_profile_stig"
   fi
 
+  # Workstation adds a GNOME desktop, with larger volumes on a 40 GB disk.
+  local env_group=minimal-environment desktop="" root_gb=8 home_gb=1 var_gb=4
+  if [[ ${PROFILE:-cis} == workstation ]]; then
+    CIS_PROFILE=$(workstation_profile)
+    env_group=workstation-product-environment
+    desktop="xconfig --startxonboot"
+    root_gb=16 home_gb=4 var_gb=8
+  fi
+
   # HYPERVISOR selects the guest agent — the daemon each hypervisor's management
   # tooling talks to. Without the right one the MCP server for that hypervisor
   # cannot run guest operations against the image at all, which is the whole
@@ -207,13 +216,14 @@ PRESEED_EOF
     pw_hash=$(PW_BUILDER="$PW_BUILDER" .venv/bin/python -c \
       "from passlib.hash import sha512_crypt;import os;print(sha512_crypt.hash(os.environ['PW_BUILDER']))")
     OUTDIR_V=$outdir AUTOINSTALL_SHUTDOWN_V=$autoinstall_shutdown HOSTNAME_V=$HOSTNAME BUILDER_HASH_V=$pw_hash FIPS_V=$fips_arg FIPS_POST_V=$fips_post ROOT_PW_V=$PW_ROOT_BUILD GUEST_PKGS_V=$guest_pkgs_yaml \
-    CIS_PROFILE_V=$CIS_PROFILE SSG_DS_V=$SSG_DS STAGE_DS_V=$stage_ds \
+    CIS_PROFILE_V=$CIS_PROFILE SSG_DS_V=$SSG_DS STAGE_DS_V=$stage_ds ROOT_GB_V=$root_gb HOME_GB_V=$home_gb VAR_GB_V=$var_gb \
     python3 - "$tgt" << 'PYEOF'
 import os, sys
 tmpl = open("autoinstall.tmpl").read()
 for token, env in [("@HOSTNAME@","HOSTNAME_V"),("@BUILDER_PW_HASH@","BUILDER_HASH_V"),
                    ("@FIPS_ARG@","FIPS_V"),("@CIS_PROFILE@","CIS_PROFILE_V"),("@ROOT_PW@","ROOT_PW_V"),
-                   ("@SSG_DS@","SSG_DS_V"),("@STAGE_DS@","STAGE_DS_V"),("@GUEST_PKGS@","GUEST_PKGS_V"),("@AUTOINSTALL_SHUTDOWN@","AUTOINSTALL_SHUTDOWN_V")]:
+                   ("@SSG_DS@","SSG_DS_V"),("@STAGE_DS@","STAGE_DS_V"),("@GUEST_PKGS@","GUEST_PKGS_V"),("@AUTOINSTALL_SHUTDOWN@","AUTOINSTALL_SHUTDOWN_V"),
+                   ("@ROOT_GB@","ROOT_GB_V"),("@HOME_GB@","HOME_GB_V"),("@VAR_GB@","VAR_GB_V")]:
     tmpl = tmpl.replace(token, os.environ[env])
 tgt = sys.argv[1]
 open(os.environ["OUTDIR_V"] + "/user-data", "w").write(tmpl)
@@ -235,6 +245,7 @@ PYEOF
   ROOT_PW_V=$PW_ROOT_BUILD BUILDER_PW_V=$PW_BUILDER \
   HARDEN_V=$harden_block POST_HARDEN_V=$post_harden BASEOS_V=$BASEOS_REPO \
   OUTDIR_V=$outdir FIPS_V=$fips_arg FIPS_POST_V=$fips_post FIPS_POST2_V=$fips_post2 SHUTDOWN_V=$shutdown_stanza GUEST_PKGS_V=$guest_pkgs GUEST_SVCS_V=$guest_svcs GUEST_SVCS_CSV_V=$guest_svcs_csv GUEST_REPO_V=$guest_repo \
+  ENV_GROUP_V=$env_group DESKTOP_V=$desktop ROOT_MB_V=$((root_gb*1024)) HOME_MB_V=$((home_gb*1024)) VAR_MB_V=$((var_gb*1024)) \
   python3 - "$tgt" << 'PYEOF'
 import os, sys
 tmpl = open("ks.cfg.tmpl").read()
@@ -242,7 +253,8 @@ for token, env in [("@HOSTNAME@","HOSTNAME_V"),("@INSTALL_SRC@","INSTALL_SRC_V")
                    ("@APPSTREAM_URL@","APPSTREAM_V"),("@ROOT_PW@","ROOT_PW_V"),
                    ("@BUILDER_PW@","BUILDER_PW_V"),("@HARDEN_BLOCK@","HARDEN_V"),
                    ("@POST_HARDEN@","POST_HARDEN_V"),("@BASEOS_REPO@","BASEOS_V"),
-                   ("@FIPS_ARG@","FIPS_V"),("@FIPS_POST@","FIPS_POST_V"),("@FIPS_POST2@","FIPS_POST2_V"),("@SHUTDOWN@","SHUTDOWN_V"),("@GUEST_PKGS@","GUEST_PKGS_V"),("@GUEST_SVCS@","GUEST_SVCS_V"),("@GUEST_SVCS_CSV@","GUEST_SVCS_CSV_V"),("@GUEST_REPO@","GUEST_REPO_V")]:
+                   ("@FIPS_ARG@","FIPS_V"),("@FIPS_POST@","FIPS_POST_V"),("@FIPS_POST2@","FIPS_POST2_V"),("@SHUTDOWN@","SHUTDOWN_V"),("@GUEST_PKGS@","GUEST_PKGS_V"),("@GUEST_SVCS@","GUEST_SVCS_V"),("@GUEST_SVCS_CSV@","GUEST_SVCS_CSV_V"),("@GUEST_REPO@","GUEST_REPO_V"),
+                   ("@ENV_GROUP@","ENV_GROUP_V"),("@DESKTOP@","DESKTOP_V"),("@ROOT_MB@","ROOT_MB_V"),("@HOME_MB@","HOME_MB_V"),("@VAR_MB@","VAR_MB_V")]:
     tmpl = tmpl.replace(token, os.environ[env])
 out = os.environ["OUTDIR_V"] + "/ks.cfg"
 open(out, "w").write(tmpl)

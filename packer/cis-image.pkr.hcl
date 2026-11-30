@@ -90,14 +90,14 @@ variable "render_suffix" {
 variable "profile_kind" {
   type    = string
   default = "cis"
-  # cis | stig. site-policy.sh needs this: the two benchmarks disagree about
+  # cis | stig | workstation. site-policy.sh needs this: the two benchmarks disagree about
   # rsyslog, so the policy must follow the benchmark rather than hardcode one.
 }
 
 variable "variant" {
   type    = string
   default = "cis"
-  # Names the artifact: cis | cis-fips | stig | stig-fips. This MUST be in the
+  # Names the artifact: cis | cis-fips | stig | stig-fips | workstation. This MUST be in the
   # asset name. Without it a FIPS build and its non-FIPS sibling produce the
   # identical file name, and `gh release upload --clobber` silently publishes
   # whichever finished last under a name that claims to be the other.
@@ -293,8 +293,9 @@ build {
   # No-op on EL (toolchain arrives via kickstart); installs it on Ubuntu, where
   # Subiquity cannot.
   provisioner "shell" {
-    execute_command = "echo '${var.ssh_password}' | sudo -S bash '{{.Path}}'"
-    script          = "prepare.sh"
+    execute_command  = "echo '${var.ssh_password}' | sudo -S env {{.Vars}} bash '{{.Path}}'"
+    script           = "prepare.sh"
+    environment_vars = ["PROFILE_KIND=${var.profile_kind}"]
   }
 
   # Everything below runs as root inside the installed system. It mirrors the

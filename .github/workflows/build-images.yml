@@ -39,7 +39,7 @@ on:
         required: false
         default: "cis"
         type: choice
-        options: ["cis", "stig"]
+        options: ["cis", "stig", "workstation"]
       publish:
         description: "Attach the OVA to a GitHub release"
         required: false
@@ -158,12 +158,12 @@ jobs:
           # workspace between runs, so a bare build/packer/*.ova glob also
           # publishes stale OVAs from earlier runs — silently shipping an image
           # nobody asked for and that no longer matches the source.
-          # Evidence files are named after the VM (cis-<target>[-stig][-fips]-*),
-          # the OVA after the variant (<cis|stig>[-fips]-<target>-*).
+          # Evidence files are named after the VM (cis-<target>[-stig|-workstation][-fips]-*),
+          # the OVA after the variant (<cis|stig|workstation>[-fips]-<target>-*).
           HVS=$( [ "${{ inputs.hypervisor }}" = fusion ] && echo vmware || echo virtualbox )
           FX=$( [ "${{ inputs.fips }}" = yes ] && echo -fips || true )
           KIND="${{ inputs.profile || 'cis' }}"
-          SX=$( [ "$KIND" = stig ] && echo -stig || true )
+          SX=$( [ "$KIND" != cis ] && echo "-$KIND" || true )
           PREFIX="cis-${{ inputs.target }}${SX}${FX}-${HVS}"
           OVA="${KIND}${FX}-${{ inputs.target }}-${HVS}-amd64.ova"
           echo "publishing assets matching ${PREFIX}* and ${OVA}*"
@@ -224,7 +224,7 @@ jobs:
           mkdir -p "$DEST"
           HVS=$( [ "$HV" = fusion ] && echo vmware || echo virtualbox )
           FX=$( [ "$FIPS" = yes ] && echo -fips || true )
-          SX=$( [ "$KIND" = stig ] && echo -stig || true )
+          SX=$( [ "$KIND" != cis ] && echo "-$KIND" || true )
           done_list=""
           for f in build/packer/cis-${TARGET}${SX}${FX}-${HVS}* build/packer/${KIND}${FX}-${TARGET}-${HVS}-amd64.ova*; do
             [ -f "$f" ] || continue

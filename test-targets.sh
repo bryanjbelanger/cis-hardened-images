@@ -26,6 +26,7 @@ for t in "${targets[@]}"; do
   ( target_load "$t"; [[ $FIPS == yes || $FIPS == no ]] ) || bad "$t: FIPS is not yes|no"
   ( target_load "$t"; [[ $PROVISIONER != kickstart || -n ${EL_MAJOR:-} ]] ) || bad "$t: kickstart target has no EL_MAJOR"
   ( FIPS=yes; unset _TARGET_FIPS_CLI; target_load "$t"; [[ $FIPS == yes ]] ) || bad "$t: caller FIPS=yes did not win"
+  ( target_load "$t"; [[ $(workstation_profile) == *workstation* ]] ) || bad "$t: no workstation profile id"
   printf -v "alone_${t//[^a-zA-Z0-9]/_}" '%s' "$alone"
 done
 
