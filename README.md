@@ -310,7 +310,7 @@ separate paths rather than pretending one abstraction covers all nine targets.
 
 ## Supported targets
 
-Nine targets in `targets/*.env`, three provisioner families:
+Nine targets in `targets/*.conf`, three provisioner families:
 
 | Provisioner | Targets | Installer | Delivery |
 |---|---|---|---|
@@ -445,7 +445,7 @@ Measured cost of FIPS: **none**. Rocky 9 with FIPS audits 274 pass / 2 fail /
 17 N/A — identical to the non-FIPS build, with all 21 partition/mount rules
 passing and MD5 correctly refused by OpenSSL.
 
-Set it per target in `targets/<name>.env` for a standing choice, or per render:
+Set it per target in `targets/<name>.conf` for a standing choice, or per render:
 
 ```
 FIPS=yes ./render.sh rocky9

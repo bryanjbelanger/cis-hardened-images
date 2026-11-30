@@ -5,7 +5,7 @@ description: Build a CIS Server Level 1 hardened OVA for any supported Fedora-fa
 
 # CIS Server L1 hardened OVA (Fedora-family EL, VMware Fusion)
 
-Targets are defined in `targets/*.env` (rocky9, rocky10, alma9, alma10, cs9,
+Targets are defined in `targets/*.conf` (rocky9, rocky10, alma9, alma10, cs9,
 cs10) — each carries hostname, ISO/checksum URLs, AppStream repo, SSG
 datastream name, and EL major. All targets harden in %post via `oscap xccdf eval
 --remediate`: the Anaconda OSCAP addon is unusable on EL10 (removed upstream)
@@ -32,7 +32,7 @@ file prep (rendering the kickstart) uses local file tools.
 
 1. Install ISO (approval required, 1-2.5GB): fetch the target's CHECKSUM_URL,
    read the sha256 for the ISO named by ISO_URL, then
-   `download_file url=<ISO_URL> sha256=<value>` (both from targets/TARGET.env).
+   `download_file url=<ISO_URL> sha256=<value>` (both from targets/TARGET.conf).
 2. Render kickstart: `./render.sh TARGET` → `build/TARGET/ks/ks.cfg`
    (gitignored), then validate:
    `.venv/bin/ksvalidator -v RHEL<EL_MAJOR> build/TARGET/ks/ks.cfg`.
