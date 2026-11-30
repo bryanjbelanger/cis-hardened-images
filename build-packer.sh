@@ -10,6 +10,7 @@
 # So: always stop leftovers BEFORE clearing the output directory.
 set -euo pipefail
 cd "$(dirname "$0")"
+source lib/target.sh
 
 TARGET="${1:?usage: build-packer.sh <target> [fusion|virtualbox] [fips] [cis|stig] [base|docker]}"
 HV="${2:-fusion}"
@@ -118,7 +119,7 @@ DRIVER=packer HYPERVISOR="$HYPERVISOR" FIPS="$FIPS_MODE" PROFILE="$PROFILE_KIND"
 echo "==> packer build"
 # Ubuntu (autoinstall) differs from EL only in the delivery volume, the config
 # directory, and needing a datastream staged in — see prepare.sh.
-source "targets/${TARGET}.env"
+target_load "$TARGET"
 
 # FIPS is implemented ONLY for the kickstart family, via `fips-mode-setup` in
 # %post. There is no autoinstall or preseed equivalent here: render.sh's
@@ -126,7 +127,7 @@ source "targets/${TARGET}.env"
 # Debian silently produced an image named cis-fips-* with no FIPS in it.
 # Ubuntu's FIPS modules require an Ubuntu Pro subscription and are not
 # something this pipeline can enable; Debian has no equivalent either.
-if [ "$FIPS_MODE" = yes ] && [ "${PROVISIONER:-kickstart}" != kickstart ]; then
+if [ "$FIPS_MODE" = yes ] && [ "$PROVISIONER" != kickstart ]; then
   echo "ERROR: FIPS is not implemented for the ${PROVISIONER} family ($TARGET)." >&2
   echo "       Only EL/kickstart targets can enable FIPS (fips-mode-setup)." >&2
   echo "       Ubuntu FIPS requires an Ubuntu Pro subscription." >&2
@@ -136,7 +137,7 @@ fi
 # Refuse a STIG build for a target whose datastream has no STIG profile. Without
 # this the build installs, reboots, hardens and only then dies in oscap ~20
 # minutes in, with an error that does not name the real problem.
-if [ "$PROFILE_KIND" = stig ] && [ "${STIG_SUPPORTED:-yes}" = no ]; then
+if [ "$PROFILE_KIND" = stig ] && [ "$STIG_SUPPORTED" = no ]; then
   echo "ERROR: $TARGET has no STIG profile in ${SSG_DS:-its datastream}." >&2
   echo "       DISA publishes no STIG for this distribution." >&2
   exit 1
@@ -144,10 +145,9 @@ fi
 
 EXTRA=()   # NOTE: expanded below as ${EXTRA[@]+"${EXTRA[@]}"} — macOS ships
            # bash 3.2, where "${EXTRA[@]}" on an EMPTY array trips `set -u`.
-if [ "${PROVISIONER:-kickstart}" = autoinstall ]; then
+if [ "$PROVISIONER" = autoinstall ]; then
   EXTRA+=(-var "cd_label=CIDATA" -var "provisioning_dir=cidata")
-  DS="build/ssgx/usr/share/xml/scap/ssg/content/${SSG_DS}"
-  [ -f "$DS" ] && EXTRA+=(-var "staged_datastream=$(pwd)/$DS")
+  [ -f "$STAGED_DS" ] && EXTRA+=(-var "staged_datastream=$(pwd)/$STAGED_DS")
 fi
 
 PROFILE_ARGS=()
