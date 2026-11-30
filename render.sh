@@ -8,23 +8,18 @@
 # `%addon com_redhat_oscap` kickstart syntax).
 set -euo pipefail
 cd "$(dirname "$0")"
+source lib/target.sh
 
 render_one() {
   local tgt=$1
-  # Captured BEFORE the target env is sourced, so `FIPS=yes ./render.sh foo`
-  # wins over a FIPS= line inside targets/foo.env.
-  local fips_cli="${FIPS:-}"
-  local envfile="targets/${tgt}.env"
-  [[ -f $envfile ]] || { echo "unknown target: $tgt (no $envfile)" >&2; return 1; }
-  # shellcheck disable=SC1090
-  source "$envfile"
+  target_load "$tgt" || return 1
   source local-creds.env
 
   # FIPS is opt-in: set FIPS=yes in targets/<name>.env for a standing choice,
   # or FIPS=yes ./render.sh <target|all> for a one-off. Off by default — CIS L1
   # does not require it, and it breaks clients that only speak non-approved
-  # algorithms.
-  local fips_eff="${fips_cli:-${FIPS:-no}}"
+  # algorithms. target_load gives the command-line value precedence.
+  local fips_eff=$FIPS
 
   # PROFILE=stig swaps the benchmark. The id is the same plain string in every
   # product's datastream, so it is computed here rather than duplicated into all
@@ -66,7 +61,7 @@ render_one() {
       #
       # No service is enabled here: the vboxadd units do not exist until the
       # ISO installer has run, and naming them now would fail the kickstart.
-      if [[ ${PROVISIONER:-kickstart} == autoinstall ]]; then
+      if [[ $PROVISIONER == autoinstall ]]; then
         # Debian/Ubuntu DO package it — but in UNIVERSE, and Subiquity installs
         # `packages:` from the ISO's own repo alone
         # (deb file:///cdrom <suite> main restricted). A universe package there
@@ -171,7 +166,7 @@ oscap xccdf eval --remediate \\
   # verified copy rides along on the CIDATA volume and is installed into the
   # image before remediation. =package (default) uses the distro package.
   local stage_ds=""
-  if [[ ${SSG_SOURCE:-package} == staged ]]; then
+  if [[ $SSG_SOURCE == staged ]]; then
     stage_ds="    - curtin in-target -- mkdir -p /usr/share/xml/scap/ssg/content
     - sh -c \"cp /cdrom/${SSG_DS} /target/usr/share/xml/scap/ssg/content/ || cp /media/*/${SSG_DS} /target/usr/share/xml/scap/ssg/content/\""
   fi
@@ -184,8 +179,8 @@ oscap xccdf eval --remediate \\
   #   preseed     → Debian (debian-installer). d-i has NO volume-label discovery,
   #                 so the preseed is embedded in a repacked ISO and named on the
   #                 kernel cmdline (see repack-iso.sh).
-  if [[ ${PROVISIONER:-kickstart} == preseed ]]; then
-    local outdir="build/${tgt}${RENDER_SUFFIX:-}/preseed"
+  if [[ $PROVISIONER == preseed ]]; then
+    local outdir="${RENDER_DIR}/preseed"
     mkdir -p "$outdir"
     OUTDIR_V=$outdir HOSTNAME_V=$HOSTNAME ROOT_PW_V=$PW_ROOT_BUILD BUILDER_PW_V=$PW_BUILDER \
     python3 - "$tgt" << 'PRESEED_EOF'
@@ -204,8 +199,8 @@ PRESEED_EOF
     return
   fi
 
-  if [[ ${PROVISIONER:-kickstart} == autoinstall ]]; then
-    local outdir="build/${tgt}${RENDER_SUFFIX:-}/cidata"
+  if [[ $PROVISIONER == autoinstall ]]; then
+    local outdir="${RENDER_DIR}/cidata"
     mkdir -p "$outdir"
     # identity.password must be an SHA-512 crypt hash, not plaintext.
     local pw_hash
@@ -233,7 +228,7 @@ PYEOF
   # a fusion and a virtualbox build render to one path and race: the second
   # overwrites the first's kickstart before Packer bakes it into the OEMDRV ISO,
   # and BOTH installs get the wrong guest agent. Verified the hard way.
-  local outdir="build/${tgt}${RENDER_SUFFIX:-}/ks"
+  local outdir="${RENDER_DIR}/ks"
   mkdir -p "$outdir"
   # python replaces tokens verbatim — no sed-escaping pitfalls with URLs/slashes.
   HOSTNAME_V=$HOSTNAME INSTALL_SRC_V=$INSTALL_SRC APPSTREAM_V=$APPSTREAM_URL \

@@ -3,8 +3,9 @@
 # locally cached ISO, so the two never drift.
 set -euo pipefail
 cd "$(dirname "$0")"
+source lib/target.sh
 T="${1:?usage: gen-vars.sh <target>}"
-source "targets/${T}.env"
+target_load "$T"
 source local-creds.env
 
 ISO=$(ls build/*.iso 2>/dev/null | grep -iE "$(echo "$TARGET" | sed 's/rocky\([0-9]*\)/Rocky-\1/i;s/alma\([0-9]*\)/AlmaLinux-\1/i;s/ubuntu\([0-9][0-9]\)\([0-9][0-9]\)/ubuntu-\1.\2/i')" | head -1)
@@ -18,8 +19,8 @@ iso_url      = "file://$(pwd)/${ISO}"
 iso_checksum = "sha256:$(shasum -a 256 "$ISO" | cut -d' ' -f1)"
 ssg_ds       = "${SSG_DS}"
 cis_profile  = "${CIS_PROFILE}"
-guest_os_type_vmware     = "${VMWARE_GUEST_OS:-centos9-64}"
-guest_os_type_virtualbox = "${VBOX_GUEST_OS:-RedHat9_64}"
+guest_os_type_vmware     = "${VMWARE_GUEST_OS}"
+guest_os_type_virtualbox = "${VBOX_GUEST_OS}"
 ssh_password  = "${PW_BUILDER}"
 root_password = "${PW_ROOT_BUILD}"
 VARS

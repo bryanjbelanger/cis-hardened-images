@@ -20,6 +20,7 @@
 # destroys the Droplet when the build ends. The snapshot persists until deleted.
 set -euo pipefail
 cd "$(dirname "$0")"
+source lib/target.sh
 
 TARGET=ubuntu2404
 VARS="packer/vars/do-docker.pkrvars.hcl"
@@ -35,12 +36,12 @@ if [ -z "${DIGITALOCEAN_TOKEN:-}${DIGITALOCEAN_ACCESS_TOKEN:-}${DIGITALOCEAN_API
   exit 1
 fi
 
-source "targets/${TARGET}.env"
+target_load "$TARGET"
 
 # Ubuntu's packaged SCAP content may not carry this release's datastream, so the
 # build stages a verified copy. Fail here, before a Droplet is created and
 # billed, rather than twenty minutes into remediation.
-DS="build/ssgx/usr/share/xml/scap/ssg/content/${SSG_DS}"
+DS=$STAGED_DS
 if [ ! -f "$DS" ]; then
   echo "ERROR: staged datastream missing: $DS" >&2
   echo "       The DigitalOcean build needs it for the same reason the Ubuntu" >&2

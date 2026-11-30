@@ -10,16 +10,16 @@
 #                 actual build.
 set -euo pipefail
 cd "$(dirname "$0")"
+source lib/target.sh
 
 fail=0
 
 check_one() {
   local tgt=$1
-  # shellcheck disable=SC1090
-  source "targets/${tgt}.env"
+  target_load "$tgt" || { fail=1; return; }
 
-  if [[ ${PROVISIONER:-kickstart} == preseed ]]; then
-    local f="build/${tgt}${RENDER_SUFFIX:-}/preseed/preseed.cfg"
+  if [[ $PROVISIONER == preseed ]]; then
+    local f="${RENDER_DIR}/preseed/preseed.cfg"
     [[ -f $f ]] || { echo "✗ $tgt: $f not rendered"; return 1; }
     # There is no offline grammar checker for preseed the way pykickstart is for
     # kickstart, so this checks the things that have actually broken builds:
@@ -69,8 +69,8 @@ PRESEED_VAL
     return $?
   fi
 
-  if [[ ${PROVISIONER:-kickstart} == autoinstall ]]; then
-    local f="build/${tgt}${RENDER_SUFFIX:-}/cidata/user-data"
+  if [[ $PROVISIONER == autoinstall ]]; then
+    local f="${RENDER_DIR}/cidata/user-data"
     [[ -f $f ]] || { echo "✗ $tgt: not rendered ($f missing)"; fail=1; return; }
     if USER_DATA="$f" .venv/bin/python - << 'PYEOF'
 import os, sys, yaml
@@ -114,7 +114,7 @@ PYEOF
     else echo "✗ $tgt"; fail=1
     fi
   else
-    local f="build/${tgt}${RENDER_SUFFIX:-}/ks/ks.cfg"
+    local f="${RENDER_DIR}/ks/ks.cfg"
     [[ -f $f ]] || { echo "✗ $tgt: not rendered ($f missing)"; fail=1; return; }
     if .venv/bin/ksvalidator -v "RHEL${EL_MAJOR}" "$f" > /dev/null 2>&1; then
       echo "✓ $tgt (kickstart: RHEL${EL_MAJOR} syntax)"
