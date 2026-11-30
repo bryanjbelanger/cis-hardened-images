@@ -98,6 +98,16 @@ jobs:
           FIPS=${{ inputs.fips || 'no' }} ./render.sh "${{ inputs.target || 'rocky9' }}"
           ./validate.sh "${{ inputs.target || 'rocky9' }}"
 
+      # Ubuntu's datastream is staged, not packaged (see fetch-ssg.sh), and the
+      # checkout has no build/ directory. Without this copy, Packer uploaded
+      # /dev/null as the datastream and remediation failed.
+      # shortcut: copies from the owner's local checkout, the same place the
+      # vars files already take ISOs from; move both to the SMB share later.
+      - name: Stage SCAP datastreams
+        run: |
+          src="$HOME/Projects/cis-hardened-images/build/ssgx"
+          if [ -d "$src" ]; then mkdir -p build && cp -R "$src" build/; fi
+
       # This is a real, headless build — install through export. The comment
       # that used to sit here said the workflow stopped at validated inputs
       # because VM lifecycle was still driven interactively through the MCP

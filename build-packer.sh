@@ -149,6 +149,12 @@ if [ "$PROVISIONER" = autoinstall ]; then
   EXTRA+=(-var "cd_label=CIDATA" -var "provisioning_dir=cidata")
   [ -f "$STAGED_DS" ] && EXTRA+=(-var "staged_datastream=$(pwd)/$STAGED_DS")
 fi
+# Without the file, Packer uploads /dev/null as the datastream and remediation
+# fails twenty minutes in. Fail here instead.
+if [ "$SSG_SOURCE" = staged ] && [ ! -f "$STAGED_DS" ]; then
+  echo "ERROR: staged datastream missing: $STAGED_DS (run fetch-ssg.sh)" >&2
+  exit 1
+fi
 
 PROFILE_ARGS=()
 if [ "$PROFILE_KIND" = stig ]; then
