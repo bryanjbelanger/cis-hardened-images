@@ -441,6 +441,11 @@ Measured cost of FIPS: **none**. Rocky 9 with FIPS audits 274 pass / 2 fail /
 17 N/A — identical to the non-FIPS build, with all 21 partition/mount rules
 passing and MD5 correctly refused by OpenSSL.
 
+**EL10 is different.** `fips-mode-setup` no longer exists, so the Packer build
+picks the installer's "FIPS mode" boot menu entry instead. Every FIPS build,
+on any release, fails if the installed system is not in FIPS mode. The MCP
+driver path has no way to type at the boot menu, so it does not support EL10 FIPS.
+
 Set it per target in `targets/<name>.conf` for a standing choice, or per render:
 
 ```

@@ -120,7 +120,9 @@ render_one() {
   local fips_post=""
   local fips_post2=""
   if [[ $fips_eff == yes ]]; then
-    fips_post="# FIPS 140 mode (FIPS=yes). fips-mode-setup handles dracut-fips, the
+    # EL10 has no fips-mode-setup; the installer already runs with fips=1
+    # (see build-packer.sh), so only the crypto policy needs reconciling.
+    [[ ${EL_MAJOR:-0} -ge 10 ]] || fips_post="# FIPS 140 mode (FIPS=yes). fips-mode-setup handles dracut-fips, the
 # initramfs rebuild, and the fips=1 + boot=UUID= kernel arguments — the latter
 # is required because /boot is a separate filesystem, and omitting it makes the
 # installed system panic before networking comes up.
