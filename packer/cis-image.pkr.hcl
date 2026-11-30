@@ -393,6 +393,9 @@ build {
   provisioner "shell" {
     execute_command = "echo '${var.ssh_password}' | sudo -S bash '{{.Path}}'"
     script          = "fix-journald-forwarding.sh"
+    # Restarting journald can drop the SSH session (seen on VirtualBox). The
+    # restart still completes, and the audit after this checks the result.
+    expect_disconnect = true
   }
 
   # Final audit BEFORE sealing — sealing locks root, after which nothing can be
@@ -645,6 +648,9 @@ build {
   provisioner "shell" {
     execute_command = "bash '{{.Path}}'"
     script          = "fix-journald-forwarding.sh"
+    # Restarting journald can drop the SSH session (seen on VirtualBox). The
+    # restart still completes, and the audit after this checks the result.
+    expect_disconnect = true
   }
 
   provisioner "shell" {

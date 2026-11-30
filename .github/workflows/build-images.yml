@@ -147,13 +147,19 @@ jobs:
           # workspace between runs, so a bare build/packer/*.ova glob also
           # publishes stale OVAs from earlier runs — silently shipping an image
           # nobody asked for and that no longer matches the source.
-          PREFIX="cis-${{ inputs.target }}-$( [ "${{ inputs.hypervisor }}" = fusion ] && echo vmware || echo virtualbox )"
-          echo "publishing assets matching ${PREFIX}*"
+          # FIPS files carry -fips in two places: the VM name (evidence files)
+          # and the variant (OVA), so one prefix cannot match both.
+          HVS=$( [ "${{ inputs.hypervisor }}" = fusion ] && echo vmware || echo virtualbox )
+          FX=$( [ "${{ inputs.fips }}" = yes ] && echo -fips || true )
+          PREFIX="cis-${{ inputs.target }}${FX}-${HVS}"
+          OVA="cis${FX}-${{ inputs.target }}-${HVS}-amd64.ova"
+          echo "publishing assets matching ${PREFIX}* and ${OVA}*"
           expected=""
           found=0
-          for f in build/packer/${PREFIX}*; do
+          for f in build/packer/${PREFIX}* build/packer/${OVA}*; do
             [ -f "$f" ] || continue
             n=$(basename "$f")
+            case " $expected " in *" $n "*) continue ;; esac   # non-FIPS: both globs match the OVA
             # Retry: multi-GB uploads over a home connection do fail transiently.
             ok=0
             for attempt in 1 2 3; do
@@ -192,6 +198,7 @@ jobs:
           TAG_IN: ${{ inputs.release_tag }}
           TARGET: ${{ inputs.target }}
           HV: ${{ inputs.hypervisor }}
+          FIPS: ${{ inputs.fips }}
         run: |
           SHARE=/Volumes/cis-images
           if ! mount | grep -q " on $SHARE "; then
@@ -201,10 +208,14 @@ jobs:
           TAG="${TAG_IN:-v$(date +%Y.%m.%d)}"
           DEST="$SHARE/images/$TAG"
           mkdir -p "$DEST"
-          PREFIX="cis-${TARGET}-$( [ "$HV" = fusion ] && echo vmware || echo virtualbox )"
-          for f in build/packer/${PREFIX}*; do
+          HVS=$( [ "$HV" = fusion ] && echo vmware || echo virtualbox )
+          FX=$( [ "$FIPS" = yes ] && echo -fips || true )
+          done_list=""
+          for f in build/packer/cis-${TARGET}${FX}-${HVS}* build/packer/cis${FX}-${TARGET}-${HVS}-amd64.ova*; do
             [ -f "$f" ] || continue
             n=$(basename "$f")
+            case " $done_list " in *" $n "*) continue ;; esac
+            done_list="$done_list $n"
             cp "$f" "$DEST/$n.part" && mv "$DEST/$n.part" "$DEST/$n"
             [ "$(shasum -a 256 < "$f")" = "$(shasum -a 256 < "$DEST/$n")" ] \
               || { echo "::error::checksum mismatch after copy: $n"; exit 1; }
