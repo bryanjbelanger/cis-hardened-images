@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Generate packer/vars/<target>.pkrvars.hcl from targets/<target>.env plus the
+# Generate packer/vars/<target>.pkrvars.hcl from targets/<target>.conf plus the
 # locally cached ISO, so the two never drift.
 set -euo pipefail
 cd "$(dirname "$0")"

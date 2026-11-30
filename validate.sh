@@ -125,7 +125,7 @@ PYEOF
 }
 
 if [[ ${1:-all} == all ]]; then
-  for f in targets/*.env; do check_one "$(basename "$f" .env)"; done
+  for f in targets/*.conf; do check_one "$(basename "$f" .conf)"; done
 else
   check_one "$1"
 fi

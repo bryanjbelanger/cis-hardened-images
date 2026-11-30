@@ -2,7 +2,7 @@
 # Load a build target: `source lib/target.sh; target_load <name>`.
 #
 # After target_load returns, the caller can read every variable in
-# targets/<name>.env, plus:
+# targets/<name>.conf, plus:
 #   PROVISIONER     kickstart | autoinstall | preseed (default kickstart)
 #   FIPS            yes | no. A FIPS= value in the caller's environment at the
 #                   FIRST call wins over the target file (`FIPS=yes ./render.sh x`).
@@ -22,7 +22,7 @@ _TARGET_VARS="PROVISIONER EL_MAJOR SSG_DS CIS_PROFILE SSG_SOURCE STIG_SUPPORTED
   VMWARE_GUEST_OS VBOX_GUEST_OS INSTALL_SRC APPSTREAM_URL BASEOS_REPO FIPS"
 
 target_load() {
-  local name=$1 envfile="targets/$1.env"
+  local name=$1 envfile="targets/$1.conf"
   [[ -f $envfile ]] || { echo "unknown target: $name (no $envfile)" >&2; return 1; }
   # `=` assigns only when unset, so this keeps the caller's FIPS from the first call.
   : "${_TARGET_FIPS_CLI=${FIPS:-}}"

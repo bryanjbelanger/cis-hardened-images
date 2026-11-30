@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Render ks.cfg for a target: ./render.sh <target|all>
-# Targets are targets/*.env; output is build/<target>/ks/ks.cfg (gitignored —
+# Targets are targets/*.conf; output is build/<target>/ks/ks.cfg (gitignored —
 # it contains the plaintext build passwords from local-creds.env).
 #
 # EL9 targets harden via the Anaconda OSCAP addon; EL10 targets harden in
@@ -15,7 +15,7 @@ render_one() {
   target_load "$tgt" || return 1
   source local-creds.env
 
-  # FIPS is opt-in: set FIPS=yes in targets/<name>.env for a standing choice,
+  # FIPS is opt-in: set FIPS=yes in targets/<name>.conf for a standing choice,
   # or FIPS=yes ./render.sh <target|all> for a one-off. Off by default — CIS L1
   # does not require it, and it breaks clients that only speak non-approved
   # algorithms. target_load gives the command-line value precedence.
@@ -251,10 +251,10 @@ PYEOF
 }
 
 if [[ ${1:-} == all ]]; then
-  for f in targets/*.env; do render_one "$(basename "$f" .env)"; done
+  for f in targets/*.conf; do render_one "$(basename "$f" .conf)"; done
 elif [[ -n ${1:-} ]]; then
   render_one "$1"
 else
-  echo "usage: $0 <target|all>  (targets: $(ls targets | sed 's/.env//' | tr '\n' ' '))" >&2
+  echo "usage: $0 <target|all>  (targets: $(ls targets | sed 's/.conf//' | tr '\n' ' '))" >&2
   exit 1
 fi
