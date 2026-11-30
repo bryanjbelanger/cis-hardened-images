@@ -129,6 +129,18 @@ jobs:
           # hypervisor-specific quirks. Do not inline packer here.
           ./build-packer.sh "${{ inputs.target }}" "${{ inputs.hypervisor }}" "${{ inputs.fips }}" "${{ inputs.profile || 'cis' }}"
 
+      # An image that cannot boot from off must never be published or copied.
+      - name: Boot test
+        env:
+          TARGET: ${{ inputs.target }}
+          HV: ${{ inputs.hypervisor }}
+          FIPS: ${{ inputs.fips }}
+          KIND: ${{ inputs.profile || 'cis' }}
+        run: |
+          HVS=$( [ "$HV" = fusion ] && echo vmware || echo virtualbox )
+          FX=$( [ "$FIPS" = yes ] && echo -fips || true )
+          ./boot-test.sh "build/packer/${KIND}${FX}-${TARGET}-${HVS}-amd64.ova" "$HVS" build
+
       - name: Publish artifacts
         if: ${{ inputs.publish == 'yes' }}
         env:
