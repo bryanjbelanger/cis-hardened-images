@@ -314,7 +314,7 @@ Six targets in `targets/*.conf`, two provisioner families in use:
 
 | Provisioner | Targets | Installer | Delivery |
 |---|---|---|---|
-| `kickstart` | `rocky9` `rocky10` `alma9` `alma10` `cs10` | Anaconda | ISO labeled **OEMDRV** |
+| `kickstart` | `rocky9` `rocky10` `alma9` `alma10` | Anaconda | ISO labeled **OEMDRV** |
 | `autoinstall` | `ubuntu2404` | Subiquity | ISO labeled **CIDATA** + repacked installer ISO |
 | `preseed` | none (Debian 12 was removed 2026-11-29: regular support ended) | debian-installer | preseed embedded in a repacked ISO, named on the kernel cmdline |
 
@@ -394,9 +394,8 @@ Debian 12 but no `cis_level1_server`, so there is no server baseline to build
 against. Ubuntu LTS is the Debian-family server target until that changes.
 
 Plain Fedora is deliberately excluded: it has no CIS SSG profile. CentOS Stream
-targets carry a caveat — CIS benchmarks track RHEL releases, and Stream runs
-ahead of them, so its `cis_server_l1` content can drift from the published
-benchmark.
+is excluded too: CIS benchmarks track RHEL releases, and Stream runs ahead of
+them, so its `cis_server_l1` content can drift from the published benchmark.
 
 ### One hardening mechanism: `%post` remediation
 
@@ -533,7 +532,7 @@ releases can open the result.
 |---|---|---|
 | VMware (all targets) | `open-vm-tools` (`vmtoolsd`) | works |
 | VirtualBox + Ubuntu | `virtualbox-guest-utils` (universe) | works |
-| **VirtualBox + EL** (Rocky, Alma, CentOS Stream) | **none** | **not available — use SSH** |
+| **VirtualBox + EL** (Rocky, Alma) | **none** | **not available — use SSH** |
 
 Enterprise Linux VirtualBox images ship without Guest Additions because there is
 currently no way to get them:
