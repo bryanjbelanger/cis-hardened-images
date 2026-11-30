@@ -348,6 +348,10 @@ Each target file carries its ISO/checksum URLs, repo URLs, SSG datastream, CIS
 profile id, and provisioner. Render with `./render.sh <target|all>`, validate
 with `./validate.sh <target|all>`.
 
+CI boot-tests every built image before it publishes or copies it:
+`./boot-test.sh <image.ova> <vmware|virtualbox>` imports a throwaway VM and
+requires SSH to answer after each of 3 boots from off. It does not log in.
+
 Note the CIS profile id differs by family: EL uses `cis_server_l1`, Ubuntu uses
 `cis_level1_server`. It is a per-target field, not a constant.
 
